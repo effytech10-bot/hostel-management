@@ -37,7 +37,7 @@ export type VoidFinanceEntryInput = z.infer<typeof voidFinanceEntrySchema>;
 
 export const paymentOrderSchema = z.object({ order: z.string().trim().min(1) });
 
-/** Money moved from one cash box / bKash / bank to another; less may arrive (the rest is a charge). */
+/** Money moved from one cash box / bKash / bank to another; less may arrive (the rest goes to Waste). */
 export const transferSchema = z
   .object({
     requestId: z.uuid(),
@@ -46,7 +46,6 @@ export const transferSchema = z
     fromAmount: requiredTaka("amount sent").refine((p) => p > 0, "Amount must be more than 0"),
     toAmount: requiredTaka("amount received").refine((p) => p > 0, "Amount must be more than 0"),
     chargeTitle: optionalText(120),
-    chargeFund: z.preprocess((v) => (v === "" ? undefined : v), z.enum(FUND_KEYS).optional()),
     entryDate: dateField(),
     note: optionalText(300),
   })
@@ -55,7 +54,5 @@ export const transferSchema = z
       ctx.addIssue({ code: "custom", path: ["toAccountId"], message: "Choose a different account" });
     if (v.toAmount > v.fromAmount)
       ctx.addIssue({ code: "custom", path: ["toAmount"], message: "Cannot be more than the amount sent" });
-    if (v.toAmount < v.fromAmount && !v.chargeFund)
-      ctx.addIssue({ code: "custom", path: ["chargeFund"], message: "Choose which account pays the charge" });
   });
 export type TransferInput = z.infer<typeof transferSchema>;

@@ -33,7 +33,7 @@ import {
   type FinanceEntryKind,
   type PaymentMethod,
 } from "@/server/db/schema";
-import { LEDGER_HEADS, mealCost, type LedgerHead } from "@/server/domain/billing";
+import { HEAD_LABEL, LEDGER_HEADS, mealCost, type LedgerHead } from "@/server/domain/billing";
 import {
   CASH_SOURCES,
   chargedIncome,
@@ -47,7 +47,7 @@ import {
   type FundMovement,
 } from "@/server/domain/finance";
 import { cashSteps, incomeLines, sumLines, type StatementLine } from "@/server/domain/income-statement";
-import { DEFAULT_CHARGE_TITLE, splitTransfer, TRANSFER_CHARGE_CATEGORY, walletSign } from "@/server/domain/transfer";
+import { DEFAULT_WASTE_TITLE, splitTransfer, walletSign } from "@/server/domain/transfer";
 import { AppError } from "@/server/errors";
 import { computeMealCounts } from "./meals";
 import { getEffectiveRates } from "./rates";
@@ -83,6 +83,7 @@ const KIND_TITLE: Record<FinanceEntryKind, string> = {
   owner_deposit: "Owner put money in",
   transfer_out: "Transfer out",
   transfer_in: "Transfer in",
+  transfer_waste: "Waste",
 };
 
 export async function listExpenseCategories(actor: SessionUser): Promise<string[]> {
@@ -205,7 +206,7 @@ export async function createFinanceEntry(actor: SessionUser, input: FinanceEntry
 /**
  * Money moved from one cash box / bKash / bank to another (e.g. bKash cashed out and handed over as cash).
  * Saves a transfer_out and a transfer_in row with the amount that arrived; when less arrived, the difference
- * is an expense ("Waste" category) of the chosen account, paid from the first cash box. All share transfer_id.
+ * is a transfer_waste row on the first cash box (gone to Waste, no account pays it). All share transfer_id.
  */
 export async function createTransfer(actor: SessionUser, input: TransferInput): Promise<SavedEntry> {
   assertRole(actor, "admin");
@@ -217,8 +218,6 @@ export async function createTransfer(actor: SessionUser, input: TransferInput): 
   } catch (e) {
     throw new AppError("VALIDATION", (e as Error).message);
   }
-  if (split.chargePaisa > 0 && !input.chargeFund)
-    throw new AppError("VALIDATION", "Choose which account pays the charge.");
 
   const [existing] = await db()
     .select({ id: financeEntries.id, voucherNo: financeEntries.voucherNo })
@@ -276,16 +275,14 @@ export async function createTransfer(actor: SessionUser, input: TransferInput): 
       amountPaisa: split.movedPaisa,
     });
     let chargeVoucher: string | null = null;
-    const chargeTitle = input.chargeTitle ?? DEFAULT_CHARGE_TITLE;
+    const chargeTitle = input.chargeTitle ?? DEFAULT_WASTE_TITLE;
     if (split.chargePaisa > 0) {
-      const category = await ensureCategory(tx, actor, TRANSFER_CHARGE_CATEGORY);
       chargeVoucher = await nextVoucher(tx, actor.orgId);
       await tx.insert(financeEntries).values({
         ...common,
-        kind: "expense",
-        fund: input.chargeFund!,
+        kind: "transfer_waste",
+        fund: null,
         accountId: from.id,
-        categoryId: category.id,
         voucherNo: chargeVoucher,
         title: chargeTitle,
         amountPaisa: split.chargePaisa,
@@ -306,7 +303,6 @@ export async function createTransfer(actor: SessionUser, input: TransferInput): 
         receivedPaisa: input.toAmount,
         chargePaisa: split.chargePaisa,
         chargeTitle: split.chargePaisa > 0 ? chargeTitle : null,
-        chargeFund: split.chargePaisa > 0 ? input.chargeFund : null,
         chargeVoucher,
         entryDate: input.entryDate,
         note: input.note,
@@ -611,6 +607,35 @@ async function walletBalances(orgId: string, r: Range): Promise<Wallet[]> {
   });
 }
 
+/**
+ * Money gone to Waste (what did not arrive in transfers, e.g. a bKash cash-out charge): before the range and
+ * inside it. It left a cash box, but none of the three accounts paid it.
+ */
+async function wasteSums(orgId: string, r: Range) {
+  const [row] = await db()
+    .select({
+      before:
+        sql`coalesce(sum(${financeEntries.amountPaisa}) filter (where ${financeEntries.entryDate} < ${r.start}), 0)`.mapWith(
+          num,
+        ),
+      during:
+        sql`coalesce(sum(${financeEntries.amountPaisa}) filter (where ${financeEntries.entryDate} >= ${r.start}), 0)`.mapWith(
+          num,
+        ),
+    })
+    .from(financeEntries)
+    .where(
+      and(
+        eq(financeEntries.orgId, orgId),
+        eq(financeEntries.kind, "transfer_waste"),
+        lte(financeEntries.entryDate, r.to),
+      ),
+    );
+  const before = row?.before ?? 0;
+  const during = row?.during ?? 0;
+  return { openingPaisa: before, duringPaisa: during, closingPaisa: before + during };
+}
+
 /** Meals of one month: eaten (up to today) and expected (if nobody had turned a meal off), with their money value. */
 async function mealMonth(orgId: string, period: Period, until: DateString | undefined) {
   const [effective, eaten, expected] = await Promise.all([
@@ -699,7 +724,7 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
   const orgId = actor.orgId;
   const range = monthRange(period);
 
-  const [cash, sums, month, wallets, meals, studentRows, [tokenCount], moves] = await Promise.all([
+  const [cash, sums, month, wallets, meals, studentRows, [tokenCount], moves, waste] = await Promise.all([
     ledgerCash(orgId, range),
     financeSums(orgId, range),
     ledgerOfPeriod(orgId, period),
@@ -725,6 +750,7 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
       .from(tokens)
       .where(and(eq(tokens.orgId, orgId), eq(tokens.period, period))),
     ledgerMoves(orgId, range),
+    wasteSums(orgId, range),
   ]);
 
   const totals = fundTotals(cash, sums, moves);
@@ -763,6 +789,8 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
       expensePaisa: accounts.reduce((s, a) => s + a.expensePaisa, 0),
       profitPaisa: accounts.reduce((s, a) => s + a.profitPaisa, 0),
       inHandPaisa: wallets.reduce((s, w) => s + w.closingPaisa, 0),
+      /** Gone in transfers; the three accounts together = money in hand + this. */
+      wastePaisa: waste.closingPaisa,
       accountsPaisa: accounts.reduce((s, a) => s + a.closingPaisa, 0),
       ownerInPaisa: accounts.reduce((s, a) => s + a.ownerInPaisa, 0),
       ownerOutPaisa: accounts.reduce((s, a) => s + a.ownerOutPaisa, 0),
@@ -788,6 +816,7 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
       receivedPaisa: receivedFor(["service_charge", "other"]),
     },
     wallets,
+    waste,
   };
 }
 export type FinanceOverview = Awaited<ReturnType<typeof getFinanceOverview>>;
@@ -1110,7 +1139,7 @@ export async function getStatements(actor: SessionUser, period: Period) {
   const months: Period[] = [];
   for (let p = await firstPeriod(orgId, period); p <= period; p = addMonths(p, 1)) months.push(p);
 
-  const [sums, monthLedger, allLedger, wallets, matrix, mealMonths] = await Promise.all([
+  const [sums, monthLedger, allLedger, wallets, matrix, mealMonths, waste] = await Promise.all([
     financeSums(orgId, range),
     ledgerOfPeriod(orgId, period),
     ledgerOfPeriod(orgId, period, true),
@@ -1135,6 +1164,7 @@ export async function getStatements(actor: SessionUser, period: Period) {
       ),
     // ponytail: one meal count per month since the start; store monthly snapshots if this page gets slow.
     Promise.all(months.map((p) => mealMonth(orgId, p, p === period ? range.until : undefined))),
+    wasteSums(orgId, range),
   ]);
 
   // ---- profit & loss ----
@@ -1235,8 +1265,10 @@ export async function getStatements(actor: SessionUser, period: Period) {
       ownerOutPaisa: ownerOut,
       profitAllPaisa,
       openingPaisa,
+      /** Money gone in transfers (Waste): a loss no account paid, so it lowers the owner's equity. */
+      wastePaisa: waste.closingPaisa,
       /** Should be 0: anything else means the books do not explain themselves. */
-      differencePaisa: equityPaisa - (ownerNetPaisa + profitAllPaisa + openingPaisa),
+      differencePaisa: equityPaisa - (ownerNetPaisa + profitAllPaisa + openingPaisa - waste.closingPaisa),
     },
   };
 }
@@ -1400,3 +1432,100 @@ export async function getIncomeStatement(actor: SessionUser, period: Period) {
   };
 }
 export type IncomeStatement = Awaited<ReturnType<typeof getIncomeStatement>>;
+
+// ---------------------------------------------------------------------------
+// Actual (cash) income statement: money that really came in and went out
+// ---------------------------------------------------------------------------
+
+export type CashLine = { key: string; label: string; note?: string; paisa: Paisa };
+
+const addLine = (list: CashLine[], line: CashLine) => {
+  if (line.paisa === 0) return;
+  const same = list.find((l) => l.label === line.label);
+  if (same) same.paisa += line.paisa;
+  else list.push({ ...line });
+};
+
+/**
+ * What really happened to the money in the month (or since the start): students' payments, owner money and
+ * credit moved in; expenses, refunds, owner money and credit moved out. Net = in − out, so
+ * balance at the start + net = balance at the end of each account. Transfers and Waste do not belong to an
+ * account; they only show where the money is kept.
+ */
+export async function getCashStatement(actor: SessionUser, period: Period, scope: "month" | "all") {
+  assertRole(actor, "admin");
+  const orgId = actor.orgId;
+  const month = monthRange(period);
+  const range: Range = scope === "month" ? month : { start: "2000-01-01", to: month.to };
+  const [cash, sums, moves, wallets, waste] = await Promise.all([
+    ledgerCash(orgId, range),
+    financeSums(orgId, range),
+    ledgerMoves(orgId, range),
+    walletBalances(orgId, range),
+    wasteSums(orgId, range),
+  ]);
+  const totals = fundTotals(cash, sums, moves);
+  const paidByHead = new Map<LedgerHead, Paisa>();
+  for (const r of cash)
+    if (r.sourceType === "payment" || r.sourceType === "payment_void")
+      paidByHead.set(r.head, (paidByHead.get(r.head) ?? 0) + r.during);
+
+  const accounts = FUNDS.map((f) => {
+    const t = totals[f];
+    const moneyIn: CashLine[] = [];
+    const moneyOut: CashLine[] = [];
+    for (const h of LEDGER_HEADS.filter((h) => fundOfHead(h) === f)) {
+      const v = paidByHead.get(h) ?? 0;
+      if (v > 0) addLine(moneyIn, { key: `paid-${h}`, label: `Students paid · ${HEAD_LABEL[h]}`, paisa: v });
+      else addLine(moneyOut, { key: `paid-${h}`, label: `Payments cancelled · ${HEAD_LABEL[h]}`, paisa: -v });
+    }
+    addLine(moneyIn, { key: "owner-in", label: "Owner put in", paisa: t.ownerInPaisa });
+    let named = 0;
+    for (const [other, v] of Object.entries(t.movedWith ?? {}) as [Fund, Paisa][]) {
+      if (!v) continue;
+      named += v;
+      if (v > 0)
+        addLine(moneyIn, {
+          key: `from-${other}`,
+          label: `Student credit from ${FUND_LABEL[other]}`,
+          note: "a student's extra money there paid a due here",
+          paisa: v,
+        });
+      else
+        addLine(moneyOut, {
+          key: `to-${other}`,
+          label: `Student credit used in ${FUND_LABEL[other]}`,
+          note: "a student's extra money here paid a due there",
+          paisa: -v,
+        });
+    }
+    const rest = t.movedPaisa - named;
+    if (rest > 0) addLine(moneyIn, { key: "moved-in", label: "Student credit moved in", paisa: rest });
+    if (rest < 0) addLine(moneyOut, { key: "moved-out", label: "Student credit moved out", paisa: -rest });
+    for (const e of t.expenses) addLine(moneyOut, { key: `exp-${e.name}`, label: e.name, paisa: e.amountPaisa });
+    addLine(moneyOut, { key: "refund", label: "Given back to students", paisa: t.refundedPaisa });
+    addLine(moneyOut, { key: "owner-out", label: "Owner took out", paisa: t.ownerOutPaisa });
+    const totalIn = moneyIn.reduce((s, l) => s + l.paisa, 0);
+    const totalOut = moneyOut.reduce((s, l) => s + l.paisa, 0);
+    return {
+      fund: f,
+      moneyIn,
+      moneyOut,
+      totalIn,
+      totalOut,
+      net: totalIn - totalOut,
+      openingPaisa: t.openingPaisa,
+      closingPaisa: t.closingPaisa,
+    };
+  });
+
+  return {
+    period,
+    scope,
+    asOf: range.to,
+    accounts,
+    wallets: wallets.map((w) => ({ id: w.id, name: w.name, method: w.method, closingPaisa: w.closingPaisa })),
+    waste,
+  };
+}
+export type CashStatement = Awaited<ReturnType<typeof getCashStatement>>;

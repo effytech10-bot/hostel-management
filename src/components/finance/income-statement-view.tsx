@@ -7,28 +7,42 @@ import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/server/auth/session";
 import { FUND_COLOR, FUND_LABEL, FUNDS, type Fund } from "@/server/domain/finance";
 import type { StatementLine } from "@/server/domain/income-statement";
-import { getIncomeStatement, type IncomeStatement } from "@/server/services/finance";
-import { Lines, Section, StatementPaper, Total, type StatementRow } from "./statement-paper";
+import { METHOD_LABEL } from "@/lib/validation/payments";
+import {
+  getCashStatement,
+  getIncomeStatement,
+  type CashStatement,
+  type IncomeStatement,
+} from "@/server/services/finance";
+import { amt, Lines, Section, StatementPaper, SubSection, Total, type StatementRow } from "./statement-paper";
 
 /**
- * Income statement in the usual accounting layout (like a printed / Excel statement):
- * INCOME lines → Total income, EXPENSES lines → Total expenses, then Net profit (loss).
+ * Income statement in the usual accounting layout (like a printed / Excel statement), two ways:
+ *  - Actual (default): the money that really came in and went out (cash).
+ *  - Theoretical: what each account earned (charged, meals eaten) and spent.
  * One account at a time (Rent & advance, Meal, Service) or all accounts together.
  */
 
 export type StatementAccount = Fund | "all";
 export type StatementScope = "month" | "all";
+export type StatementBasis = "actual" | "theoretical";
 
 export const STATEMENT_ACCOUNTS: { key: StatementAccount; label: string }[] = [
   ...FUNDS.map((f) => ({ key: f as StatementAccount, label: FUND_LABEL[f] })),
   { key: "all", label: "All accounts" },
 ];
 
-export function parseStatementParams(p: { acct?: string; scope?: string }) {
+export function parseStatementParams(p: { acct?: string; scope?: string; basis?: string }) {
   const account = (STATEMENT_ACCOUNTS.find((a) => a.key === p.acct)?.key ?? "rent") as StatementAccount;
   const scope: StatementScope = p.scope === "all" ? "all" : "month";
-  return { account, scope };
+  const basis: StatementBasis = p.basis === "theoretical" ? "theoretical" : "actual";
+  return { account, scope, basis };
 }
+
+const BASES: { key: StatementBasis; label: string; hint: string }[] = [
+  { key: "actual", label: "Actual", hint: "Money that really came in and went out" },
+  { key: "theoretical", label: "Theoretical", hint: "What was earned (charged, meals eaten) and spent" },
+];
 
 type Row = StatementRow;
 
@@ -75,25 +89,53 @@ export async function IncomeStatementView({
   period,
   account,
   scope,
+  basis,
   href,
 }: {
   actor: SessionUser;
   period: Period;
   account: StatementAccount;
   scope: StatementScope;
-  href: (p: { acct?: StatementAccount; scope?: StatementScope }) => string;
+  basis: StatementBasis;
+  href: (p: { acct?: StatementAccount; scope?: StatementScope; basis?: StatementBasis }) => string;
 }) {
-  const s = await getIncomeStatement(actor, period);
-  const st = statementOf(s, account, scope);
+  const [s, cash] = await Promise.all([
+    basis === "theoretical" ? getIncomeStatement(actor, period) : null,
+    basis === "actual" ? getCashStatement(actor, period, scope) : null,
+  ]);
+  const asOf = (s?.asOf ?? cash?.asOf)!;
   const accountName = STATEMENT_ACCOUNTS.find((a) => a.key === account)!.label;
-  const upTo = s.asOf < periodEnd(period) ? ` (up to ${formatDate(s.asOf)})` : "";
+  const upTo = asOf < periodEnd(period) ? ` (up to ${formatDate(asOf)})` : "";
   const when =
-    scope === "month"
-      ? `For the month of ${formatPeriod(period)}${upTo}`
-      : `From the start up to ${formatDate(s.asOf)}`;
+    scope === "month" ? `For the month of ${formatPeriod(period)}${upTo}` : `From the start up to ${formatDate(asOf)}`;
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Actual (cash) or Theoretical (earned) */}
+      <div className="grid gap-2 sm:grid-cols-2">
+        {BASES.map((b) => {
+          const active = b.key === basis;
+          return (
+            <Link
+              key={b.key}
+              href={href({ basis: b.key })}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "rounded-[12px] border-2 px-4 py-3 transition-colors",
+                active
+                  ? "border-brand bg-brand text-white shadow-sm"
+                  : "border-line bg-surface text-ink hover:border-brand/50 hover:bg-surface-2",
+              )}
+            >
+              <span className="block text-[16px] font-extrabold">{b.label}</span>
+              <span className={cn("block text-[12.5px]", active ? "text-white/85" : "text-muted-foreground")}>
+                {b.hint}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+
       {/* Choose the account and the time span */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -144,19 +186,51 @@ export async function IncomeStatementView({
           </nav>
         </div>
         <Button asChild variant="outline" className="ml-auto gap-1.5">
-          <a href={`/api/finance/income-statement?month=${s.period}`}>
+          <a href={`/api/finance/income-statement?month=${period}`}>
             <Download className="size-4" />
             Download Excel
           </a>
         </Button>
       </div>
 
+      {cash ? (
+        <ActualStatement cash={cash} account={account} orgName={actor.orgName} accountName={accountName} when={when} />
+      ) : (
+        <TheoreticalStatement
+          s={s!}
+          account={account}
+          scope={scope}
+          orgName={actor.orgName}
+          accountName={accountName}
+          when={when}
+        />
+      )}
+    </div>
+  );
+}
+
+function TheoreticalStatement({
+  s,
+  account,
+  scope,
+  orgName,
+  accountName,
+  when,
+}: {
+  s: IncomeStatement;
+  account: StatementAccount;
+  scope: StatementScope;
+  orgName: string;
+  accountName: string;
+  when: string;
+}) {
+  const st = statementOf(s, account, scope);
+  return (
+    <>
       {s.ratesMissing && (
         <Note variant="warn">Some months have meals but no meal rates in Settings; their meal income counts as 0.</Note>
       )}
-
-      {/* The statement itself */}
-      <StatementPaper orgName={actor.orgName} title={`Income Statement · ${accountName}`} when={when}>
+      <StatementPaper orgName={orgName} title={`Income Statement (Theoretical) · ${accountName}`} when={when}>
         <Section>Income</Section>
         <Lines rows={st.income} empty="No income" />
         <Total label="Total income" paisa={st.totalIncome} />
@@ -168,12 +242,108 @@ export async function IncomeStatementView({
         <div className="h-2" />
         <Total label={st.net >= 0 ? "Net profit" : "Net loss"} paisa={st.net} line="double" />
       </StatementPaper>
-
       <p className="text-muted-foreground mx-auto w-full max-w-[860px] text-[12px] leading-relaxed">
-        Income is what the account charged; meal income is the meals actually eaten × the meal rates. Advance, meal
-        deposits and the owner&apos;s own money are not income. Expenses are the ones typed in Finance for the account.
-        Amounts in brackets are negative.
+        Theoretical: income is what the account charged; meal income is the meals actually eaten × the meal rates,
+        whether paid or not. Advance, meal deposits and the owner&apos;s own money are not income. Expenses are the ones
+        typed in Finance for the account. Amounts in brackets are negative.
       </p>
-    </div>
+    </>
+  );
+}
+
+function ActualStatement({
+  cash,
+  account,
+  orgName,
+  accountName,
+  when,
+}: {
+  cash: CashStatement;
+  account: StatementAccount;
+  orgName: string;
+  accountName: string;
+  when: string;
+}) {
+  const all = account === "all";
+  const accounts = all ? cash.accounts : cash.accounts.filter((a) => a.fund === account);
+  // All accounts together: credit moved between two of them is not money in or out of the hostel.
+  const inside = (l: { key: string }) => all && (l.key.startsWith("from-") || l.key.startsWith("to-"));
+  const merge = (lists: StatementRow[][]) => {
+    const out: StatementRow[] = [];
+    for (const l of lists.flat()) {
+      if (inside(l)) continue;
+      const same = out.find((x) => x.label === l.label);
+      if (same) same.paisa += l.paisa;
+      else out.push({ ...l, key: `${l.key}-${out.length}` });
+    }
+    return out.filter((l) => l.paisa !== 0);
+  };
+  const moneyIn = merge(accounts.map((a) => a.moneyIn));
+  const moneyOut = merge(accounts.map((a) => a.moneyOut));
+  const totalIn = moneyIn.reduce((t, l) => t + l.paisa, 0);
+  const totalOut = moneyOut.reduce((t, l) => t + l.paisa, 0);
+  const net = totalIn - totalOut;
+
+  const byAccount: StatementRow[] = cash.accounts.map((a) => ({
+    key: `acc-${a.fund}`,
+    label: FUND_LABEL[a.fund],
+    paisa: a.closingPaisa,
+  }));
+  const keptIn: StatementRow[] = [
+    ...cash.wallets
+      .filter((w) => w.closingPaisa !== 0)
+      .map((w) => ({ key: `w-${w.id}`, label: w.name, note: METHOD_LABEL[w.method], paisa: w.closingPaisa })),
+    ...(cash.waste.closingPaisa !== 0
+      ? [
+          {
+            key: "waste",
+            label: "Waste",
+            note: "lost in transfers, e.g. bKash charges",
+            paisa: cash.waste.closingPaisa,
+          },
+        ]
+      : []),
+  ];
+  const sum = (rows: StatementRow[]) => rows.reduce((t, r) => t + r.paisa, 0);
+
+  return (
+    <>
+      <StatementPaper orgName={orgName} title={`Income Statement (Actual) · ${accountName}`} when={when}>
+        <Section>Money in</Section>
+        <Lines rows={moneyIn} empty="No money came in" />
+        <Total label="Total money in" paisa={totalIn} />
+
+        <Section>Money out</Section>
+        <Lines rows={moneyOut} empty="No money went out" />
+        <Total label="Total money out" paisa={totalOut} line="single" />
+
+        <div className="h-2" />
+        <Total label={net >= 0 ? "Net income" : "Net loss"} paisa={net} line="double" />
+
+        {all && (
+          <>
+            <Section>Where the money is now</Section>
+            <SubSection>By account</SubSection>
+            <Lines rows={byAccount} empty="Nothing" deep />
+            <Total label="Total" paisa={sum(byAccount)} sub line="single" />
+            <SubSection>Kept in</SubSection>
+            <Lines rows={keptIn} empty="Nothing" deep />
+            <Total label="Total" paisa={sum(keptIn)} sub line="double" />
+          </>
+        )}
+      </StatementPaper>
+      {all && sum(byAccount) !== sum(keptIn) && (
+        <Note variant="bad" className="mx-auto w-full max-w-[860px]">
+          The accounts and the places money is kept differ by {amt(Math.abs(sum(byAccount) - sum(keptIn)))}. Tell the
+          developer.
+        </Note>
+      )}
+      <p className="text-muted-foreground mx-auto w-full max-w-[860px] text-[12px] leading-relaxed">
+        Actual: only money that really moved. Students&apos; payments count when they are paid, whatever bill they were
+        for; advance and meal deposits are included because the money came in. Transfers between cash, bKash and bank
+        are not money in or out; what did not arrive goes to Waste, which no account pays. Amounts in brackets are
+        negative.
+      </p>
+    </>
   );
 }

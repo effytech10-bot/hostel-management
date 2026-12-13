@@ -21,6 +21,7 @@ import {
   IncomeStatementView,
   parseStatementParams,
   type StatementAccount,
+  type StatementBasis,
   type StatementScope,
 } from "./income-statement-view";
 import {
@@ -114,7 +115,11 @@ export async function FinancePage({
   const period =
     monthParam && isValidPeriod(monthParam) && monthParam <= currentPeriod() ? monthParam : currentPeriod();
   const fund = (FUNDS.find((f) => f === one(searchParams.fund)) ?? "meal") as Fund;
-  const statement = parseStatementParams({ acct: one(searchParams.acct), scope: one(searchParams.scope) });
+  const statement = parseStatementParams({
+    acct: one(searchParams.acct),
+    scope: one(searchParams.scope),
+    basis: one(searchParams.basis),
+  });
   const walletParam = one(searchParams.wallet);
   const wallet = walletParam && UUID_RE.test(walletParam) ? walletParam : undefined;
   const href = (p: {
@@ -124,6 +129,7 @@ export async function FinancePage({
     wallet?: string;
     acct?: StatementAccount;
     scope?: StatementScope;
+    basis?: StatementBasis;
   }) => {
     const t = p.tab ?? tab;
     const q = new URLSearchParams({ tab: t, month: p.month ?? period });
@@ -135,6 +141,7 @@ export async function FinancePage({
     if (t === "income") {
       q.set("acct", p.acct ?? statement.account);
       q.set("scope", p.scope ?? statement.scope);
+      q.set("basis", p.basis ?? statement.basis);
     }
     return `${BASE}?${q}`;
   };
@@ -160,6 +167,7 @@ export async function FinancePage({
             <>
               <input type="hidden" name="acct" value={statement.account} />
               <input type="hidden" name="scope" value={statement.scope} />
+              <input type="hidden" name="basis" value={statement.basis} />
             </>
           )}
           <Input
@@ -194,6 +202,7 @@ export async function FinancePage({
           period={period}
           account={statement.account}
           scope={statement.scope}
+          basis={statement.basis}
           href={href}
         />
       )}
@@ -218,7 +227,7 @@ async function Overview({
   const d = await getFinanceOverview(actor, period);
   const month = formatPeriod(period);
   const when = d.isCurrent ? "now" : `at the end of ${month}`;
-  const match = d.totals.inHandPaisa === d.totals.accountsPaisa;
+  const match = d.totals.inHandPaisa + d.totals.wastePaisa === d.totals.accountsPaisa;
 
   return (
     <div className="flex flex-col gap-5">
@@ -340,25 +349,39 @@ async function Overview({
                   <TableCell className="text-right font-semibold tabular-nums">{tk(w.closingPaisa)}</TableCell>
                 </TableRow>
               ))}
+              {d.waste.closingPaisa !== 0 && (
+                <TableRow>
+                  <TableCell>
+                    <span className="font-medium">Waste</span>
+                    <span className="text-muted-foreground ml-1.5 text-xs">lost in transfers</span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{tk(d.waste.openingPaisa)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{tk(d.waste.duringPaisa)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{tk(0)}</TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">{tk(d.waste.closingPaisa)}</TableCell>
+                </TableRow>
+              )}
               <TableRow className="bg-surface-2 font-bold">
                 <TableCell>Total</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {tk(d.wallets.reduce((s, w) => s + w.openingPaisa, 0))}
+                  {tk(d.wallets.reduce((s, w) => s + w.openingPaisa, 0) + d.waste.openingPaisa)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {tk(d.wallets.reduce((s, w) => s + w.inPaisa, 0))}
+                  {tk(d.wallets.reduce((s, w) => s + w.inPaisa, 0) + d.waste.duringPaisa)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {tk(d.wallets.reduce((s, w) => s + w.outPaisa, 0))}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">{tk(d.totals.inHandPaisa)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {tk(d.totals.inHandPaisa + d.totals.wastePaisa)}
+                </TableCell>
               </TableRow>
             </TableBody>
           </Table>
           <Note variant={match ? "ok" : "bad"} className="mt-3">
             {match
-              ? `✓ The three accounts together (${tk(d.totals.accountsPaisa)}) are equal to the money kept in cash, bKash and bank.`
-              : `The three accounts together are ${tk(d.totals.accountsPaisa)} but cash + bKash + bank is ${tk(d.totals.inHandPaisa)}. Tell the developer.`}
+              ? `✓ The three accounts together (${tk(d.totals.accountsPaisa)}) are equal to the money kept in cash, bKash and bank${d.totals.wastePaisa ? " plus Waste" : ""}.`
+              : `The three accounts together are ${tk(d.totals.accountsPaisa)} but cash + bKash + bank${d.totals.wastePaisa ? " + Waste" : ""} is ${tk(d.totals.inHandPaisa + d.totals.wastePaisa)}. Tell the developer.`}
           </Note>
         </CardContent>
       </Card>
@@ -529,6 +552,7 @@ const KIND_BADGE = {
   owner_deposit: { label: "Owner put in", variant: "info" },
   transfer_out: { label: "Transfer", variant: "info" },
   transfer_in: { label: "Transfer", variant: "info" },
+  transfer_waste: { label: "Waste", variant: "warn" },
 } as const;
 
 /** Expenses & owner money: its own page in the menu (admin). */
@@ -662,9 +686,9 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                       <span className="text-muted-foreground block text-xs">
                         {[
                           e.category,
-                          e.kind === "expense" &&
+                          e.kind === "transfer_waste" &&
                             e.transferId &&
-                            `charge of transfer ${outVoucher.get(e.transferId) ?? ""}`,
+                            `did not arrive in transfer ${outVoucher.get(e.transferId) ?? ""}`,
                           e.buildingCode && `Building ${e.buildingCode}`,
                           e.note,
                           e.byName && `by ${e.byName}`,
@@ -700,7 +724,7 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                     </TableCell>
                     <TableCell className="text-right">
                       {!e.voidedAt &&
-                        (e.kind === "expense" && e.transferId ? (
+                        (e.kind === "transfer_waste" ? (
                           <span className="text-muted-foreground text-[11.5px]">cancel with the transfer</span>
                         ) : (
                           <VoidEntry entryId={e.id} transfer={e.kind === "transfer_out"} />

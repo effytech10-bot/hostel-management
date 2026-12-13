@@ -7,10 +7,10 @@ describe("transfer between cash box / bKash / bank", () => {
     expect(splitTransfer(tk("10000"), tk("10000"))).toEqual({ movedPaisa: tk("10000"), chargePaisa: 0 });
   });
 
-  it("less arrived: the difference is the charge, and the from account loses exactly what was sent", () => {
+  it("less arrived: the difference goes to Waste, and the first cash box loses exactly what was sent", () => {
     const s = splitTransfer(tk("10000"), tk("9815"));
     expect(s).toEqual({ movedPaisa: tk("9815"), chargePaisa: tk("185") });
-    const fromChange = walletSign("transfer_out") * s.movedPaisa + walletSign("expense") * s.chargePaisa;
+    const fromChange = walletSign("transfer_out") * s.movedPaisa + walletSign("transfer_waste") * s.chargePaisa;
     const toChange = walletSign("transfer_in") * s.movedPaisa;
     expect(fromChange).toBe(-tk("10000"));
     expect(toChange).toBe(tk("9815"));
@@ -25,6 +25,7 @@ describe("transfer between cash box / bKash / bank", () => {
     expect(walletSign("owner_deposit")).toBe(1);
     expect(walletSign("owner_withdraw")).toBe(-1);
     expect(isTransferKind("transfer_in")).toBe(true);
+    expect(isTransferKind("transfer_waste")).toBe(true);
     expect(isTransferKind("expense")).toBe(false);
   });
 });

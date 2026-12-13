@@ -21,7 +21,7 @@ const KINDS: { key: Kind; label: string; hint: string }[] = [
   {
     key: "transfer",
     label: "Transfer",
-    hint: "Money moved between cash, bKash and bank, e.g. bKash cashed out and handed over as cash. Not an expense; if less arrived, the difference is saved as a charge.",
+    hint: "Money moved between cash, bKash and bank, e.g. bKash cashed out and handed over as cash. Not an expense; if less arrived, the difference goes to Waste.",
   },
   {
     key: "owner_withdraw",
@@ -202,7 +202,7 @@ type Wallet = { id: string; name: string; method: keyof typeof METHOD_LABEL };
 
 /**
  * Money moved from one cash box / bKash / bank to another. "Received" follows "Sent" until it is changed;
- * when less arrived, the difference is a charge (an expense of the chosen account, category "Waste").
+ * when less arrived, the difference goes to Waste (no account pays it).
  */
 function TransferForm({ accounts }: { accounts: Wallet[] }) {
   const [state, formAction, pending] = useActionState<EntryState, FormData>(createTransferAction, {});
@@ -321,25 +321,10 @@ function TransferForm({ accounts }: { accounts: Wallet[] }) {
       {charge > 0 && (
         <div className="border-warn-line bg-warn-bg/60 flex flex-col gap-3 rounded-[10px] border p-3">
           <p className="text-ink text-[13px]">
-            <b>{formatTaka(charge)}</b> did not arrive. It is saved as a charge (expense, category &ldquo;Waste&rdquo;),
-            paid from the first account.
+            <b>{formatTaka(charge)}</b> did not arrive. It goes to <b>Waste</b>: the money is gone, but Rent, Meal and
+            Service do not pay it.
           </p>
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <Field name="chargeTitle" label="What was the charge" placeholder="e.g. bKash cash-out charge" errors={e} />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="t-fund" className={labelClass}>
-                Which account pays it
-              </Label>
-              <Select id="t-fund" name="chargeFund" defaultValue="meal">
-                {FUNDS.map((f) => (
-                  <option key={f} value={f}>
-                    {FUND_LABEL[f]}
-                  </option>
-                ))}
-              </Select>
-              <FieldError errors={e?.chargeFund} />
-            </div>
-          </div>
+          <Field name="chargeTitle" label="What was it" placeholder="e.g. bKash service charge" errors={e} />
         </div>
       )}
       {charge < 0 && <p className="text-bad text-[12.5px] font-semibold">Received cannot be more than sent.</p>}
