@@ -98,8 +98,9 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       part: the accounts after it take the difference up to their dues, the rest goes to Meal (`rebalanceParts`).
       Inside one account the oldest month is paid first (`allocateByFund`).
     - Screens: Overview (earned / spent / profit / money in hand, one money-flow picture per account (`buildAccountFlow`: start + in = out + end), one card per account,
-      cash-bKash-bank balances), Cash book per account, Income statement, Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
+      cash-bKash-bank balances), Cash book (every transaction, filters: account / kept in / type; `getCashbookDetail`), Income statement (Actual = cash in/out, default; Theoretical = earned/spent), Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
       Meal card compares expected meals with meals eaten; Rent card compares rent charged with rent received.
+    - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: three accounts = cash + bKash + bank + Waste. Migrations 0013, 0014.
     - Expenses & owner money is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
     - Profit: Rent = rent charged, Meal = meals eaten × rate (not the deposit), Service = service + other
       charges. Advance is the student's money, never income. Owner took / put money changes balance, not profit.
