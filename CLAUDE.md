@@ -133,16 +133,16 @@ and the "service charge this month" switch. Do not re-add them.
 - **Finance rules to confirm with the client** (built on these assumptions): meal income = meals eaten × rate;
   "other" charges count as Service; student credit is netted in the Settings payment order; the default
   expense date range is from the 1st of last month to today.
-- **Finance test rows in the demo org** (marked "self-test", all voided / cancelled): payments R-000092,
-  R-000093, R-000095, vouchers V-000001 to V-000005, categories "Bazar" and "Gas cylinder".
-- **No account-to-account transfer** in Finance (not chosen); vendors, salary/payroll and stock do not exist
-  yet (salary is only an expense category).
-- **`package-lock.json`** is slightly out of sync with `package.json` (`npm ci` can fail with "@emnapi
-  missing"). Fix: run `npm install` once and commit the lock file.
+- Vendors, salary/payroll and stock do not exist yet (salary is only an expense category).
 - **Data:** everything in both orgs is test data so far. The real org (`rangdhanu`) has 4 test students with
   September admission tokens and October tokens; they must be cleared before real go-live (ask first).
-  The demo org has students covering every payment case (paid, partial, unpaid, overpaid, void, early token,
-  carried, left with refund).
+  The demo org was rebuilt on 14 Dec 2026 with realistic data for Aug - Dec 2026 by `scripts/demo-data.ts`
+  (2 buildings "178" and "187/3", 28 seats, 30 students of whom 2 left, monthly tokens, payments by cash /
+  bKash / bank with good, late, partial, overpaying and chronic payers, one voided payment, meal offs, a Puja
+  holiday, rate change in November, expenses, owner money, transfers with bKash charges to Waste). The script
+  runs the app's own services under a simulated clock, in date windows (each window must stay under ~170 s):
+  `npx tsx --require <server-only shim> scripts/demo-data.ts --phase wipe --yes | setup | run --from --to | summary`.
+  It only touches the org with slug `rangdhanu-demo`.
 - **Login history** is not in the audit log (only Supabase's own auth logs have it).
 - A stale local branch `feature/readable-audit-log` exists on a teammate's laptop with an older copy of the
   audit-log work. It must not be pushed; the merged PR #6 is the real one.
