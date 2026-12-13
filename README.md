@@ -123,7 +123,7 @@ The hostel keeps its money in **three accounts**: **Rent & advance**, **Meal**, 
   deposit); the card also shows expected meals vs eaten. Service: service and other charges. Advance is the
   student's money and is never income.
 - **Screens:** Overview (earned / spent / profit / money in hand, one money-flow picture per account (start + in = out + end), one card per account,
-  cash-bKash-bank balances), Cash book per account, Profit & loss, Balance sheet. Two checks are shown on screen:
+  cash-bKash-bank balances), Cash book per account, Income statement, Balance sheet (classic accounting layout). Two checks are shown on screen:
   the three accounts together = cash + bKash + bank, and "has − owes" = profit + owner's money.
 - **Income statement** (Finance → Income statement): a classic accounting statement like a printed or Excel one.
   Pick the account (Rent & advance, Meal, Service, or all together) and the span (the month or since the start).

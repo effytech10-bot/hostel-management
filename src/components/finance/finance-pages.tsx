@@ -13,15 +13,7 @@ import { formatTaka } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { METHOD_LABEL } from "@/lib/validation/payments";
 import type { SessionUser } from "@/server/auth/session";
-import {
-  buildAccountFlow,
-  FUND_COLOR,
-  FUND_LABEL,
-  FUND_SHORT,
-  FUNDS,
-  fundOrderLabel,
-  type Fund,
-} from "@/server/domain/finance";
+import { buildAccountFlow, FUND_COLOR, FUND_LABEL, FUND_SHORT, FUNDS, type Fund } from "@/server/domain/finance";
 import { formatMealUnits } from "@/server/domain/meals";
 import { listBuildings } from "@/server/services/buildings";
 import {
@@ -33,15 +25,13 @@ import {
 import {
   getCashbook,
   getFinanceOverview,
-  getStatements,
   listExpenseCategories,
   listFinanceEntries,
   type FinanceOverview,
 } from "@/server/services/finance";
-import { getPaymentOrder } from "@/server/services/org-settings";
 import { listPaymentAccounts } from "@/server/services/payments";
-import { db } from "@/server/db/client";
 import { EntryForm, VoidEntry } from "./entry-form";
+import { BalanceSheetView } from "./balance-sheet-view";
 import { MoneyFlow } from "./money-flow";
 
 const BASE = "/admin/finance";
@@ -50,7 +40,7 @@ const TABS = [
   { key: "expenses", label: "Expenses & owner money" },
   { key: "cashbook", label: "Cash book" },
   { key: "income", label: "Income statement" },
-  { key: "statements", label: "Profit & balance sheet" },
+  { key: "statements", label: "Balance sheet" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -182,7 +172,7 @@ export async function FinancePage({
           href={href}
         />
       )}
-      {tab === "statements" && <StatementsView actor={actor} period={period} />}
+      {tab === "statements" && <BalanceSheetView actor={actor} period={period} />}
     </>
   );
 }
@@ -712,225 +702,5 @@ async function Cashbook({
         </Table>
       </CardContent>
     </Card>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Profit & loss + balance sheet
-// ---------------------------------------------------------------------------
-
-function StatementRow({
-  label,
-  month,
-  all,
-  strong,
-  indent,
-  profit,
-}: {
-  label: React.ReactNode;
-  month: number | null;
-  all: number | null;
-  strong?: boolean;
-  indent?: boolean;
-  profit?: boolean;
-}) {
-  const cell = (v: number | null) => (v === null ? "" : profit && v < 0 ? `−${formatTaka(-v)}` : formatTaka(v));
-  const tone = (v: number | null) => (profit && v !== null ? (v < 0 ? "text-bad" : "text-ok") : undefined);
-  return (
-    <TableRow className={strong ? "bg-surface-2 font-bold" : undefined}>
-      <TableCell className={cn("whitespace-normal", indent && "pl-7")}>{label}</TableCell>
-      <TableCell className={cn("text-right tabular-nums", tone(month))}>{cell(month)}</TableCell>
-      <TableCell className={cn("text-right tabular-nums", tone(all))}>{cell(all)}</TableCell>
-    </TableRow>
-  );
-}
-
-function Section({ children }: { children: React.ReactNode }) {
-  return (
-    <TableRow className="hover:bg-transparent">
-      <TableCell colSpan={3} className="text-muted-foreground pt-4 text-[11.5px] font-semibold tracking-wide uppercase">
-        {children}
-      </TableCell>
-    </TableRow>
-  );
-}
-
-async function StatementsView({ actor, period }: { actor: SessionUser; period: Period }) {
-  const [s, order] = await Promise.all([getStatements(actor, period), getPaymentOrder(db(), actor.orgId)]);
-  const pl = s.profitLoss;
-  const bs = s.balanceSheet;
-  const total = (rows: { monthPaisa: number; allPaisa: number }[], key: "monthPaisa" | "allPaisa") =>
-    rows.reduce((sum, r) => sum + r[key], 0);
-  return (
-    <div className="grid gap-5 xl:grid-cols-2">
-      <Card className="h-fit">
-        <CardHeader>
-          <div>
-            <CardTitle>Profit &amp; loss</CardTitle>
-            <CardDescription>
-              What the hostel earned and spent. Advance and the owner&apos;s own money are not counted here.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {pl.ratesMissing && (
-            <Note variant="warn" className="mb-3">
-              Some months have meals but no meal rates in Settings; their meal income counts as ৳0.
-            </Note>
-          )}
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead />
-                <TableHead className="text-right">{formatPeriod(period)}</TableHead>
-                <TableHead className="text-right">From the start</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <Section>Earned</Section>
-              <StatementRow label="Rent charged" month={pl.income[0].monthPaisa} all={pl.income[0].allPaisa} indent />
-              <StatementRow
-                label={`Meals eaten (${pl.mealsEaten.meals} this month)`}
-                month={pl.mealsEaten.monthPaisa}
-                all={pl.mealsEaten.allPaisa}
-                indent
-              />
-              {(pl.otherMeal.month !== 0 || pl.otherMeal.all !== 0) && (
-                <StatementRow
-                  label="Other meal charges / discounts"
-                  month={pl.otherMeal.month}
-                  all={pl.otherMeal.all}
-                  indent
-                  profit
-                />
-              )}
-              <StatementRow
-                label="Service & other charges"
-                month={pl.income[2].monthPaisa}
-                all={pl.income[2].allPaisa}
-                indent
-              />
-              <StatementRow
-                label="Total earned"
-                month={total(pl.income, "monthPaisa")}
-                all={total(pl.income, "allPaisa")}
-                strong
-              />
-
-              <Section>Spent</Section>
-              {pl.expenses.length === 0 && (
-                <StatementRow label="No expenses typed yet" month={null} all={null} indent />
-              )}
-              {pl.expenses.map((e) => (
-                <StatementRow
-                  key={`${e.fund}-${e.name}`}
-                  label={
-                    <span className="inline-flex items-center gap-1.5">
-                      <FundDot fund={e.fund} />
-                      {e.name}
-                      <span className="text-muted-foreground text-xs">{FUND_SHORT[e.fund]}</span>
-                    </span>
-                  }
-                  month={e.monthPaisa}
-                  all={e.allPaisa}
-                  indent
-                />
-              ))}
-              <StatementRow
-                label="Total spent"
-                month={total(pl.expenseByFund, "monthPaisa")}
-                all={total(pl.expenseByFund, "allPaisa")}
-                strong
-              />
-
-              <Section>Profit (earned − spent)</Section>
-              {pl.profitByFund.map((p) => (
-                <StatementRow
-                  key={p.fund}
-                  label={
-                    <span className="inline-flex items-center gap-1.5">
-                      <FundDot fund={p.fund} />
-                      {FUND_LABEL[p.fund]}
-                    </span>
-                  }
-                  month={p.monthPaisa}
-                  all={p.allPaisa}
-                  indent
-                  profit
-                />
-              ))}
-              <StatementRow label="Profit / loss" month={pl.profitMonthPaisa} all={pl.profitAllPaisa} strong profit />
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-
-      <Card className="h-fit">
-        <CardHeader>
-          <div>
-            <CardTitle>Balance sheet · {formatDate(s.asOf)}</CardTitle>
-            <CardDescription>What the hostel has, what it owes, and what is left for the owner.</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <SubTitle>What the hostel has</SubTitle>
-          {bs.wallets
-            .filter((w) => w.closingPaisa !== 0)
-            .map((w) => (
-              <Row key={w.id} label={w.name} value={tk(w.closingPaisa)} />
-            ))}
-          <Row
-            label="Students still have to pay"
-            hint="bills of months up to this one"
-            value={tk(bs.receivablePaisa)}
-          />
-          {bs.mealNotBilledPaisa > 0 && (
-            <Row
-              label="Meals eaten, not billed yet"
-              hint="goes on the next token as Pre meal"
-              value={tk(bs.mealNotBilledPaisa)}
-            />
-          )}
-          <Divider />
-          <Row label="Total" value={tk(bs.assetsPaisa)} strong />
-
-          <SubTitle>What the hostel owes</SubTitle>
-          <Row label="Students' advance" hint="given back when they leave" value={tk(bs.advancePaisa)} />
-          <Row label="Students paid ahead" hint="extra paid, or money to give back" value={tk(bs.studentCreditPaisa)} />
-          {bs.mealAheadPaisa > 0 && (
-            <Row
-              label="Meal money for days not eaten yet"
-              hint="deposit billed for the rest of the month"
-              value={tk(bs.mealAheadPaisa)}
-            />
-          )}
-          <Divider />
-          <Row label="Total" value={tk(bs.liabilitiesPaisa)} strong />
-
-          <SubTitle>What is left for the owner</SubTitle>
-          <Row label="Profit from the start" value={signed(bs.profitAllPaisa)} />
-          {bs.ownerInPaisa !== 0 && <Row label="Owner put in" value={signed(bs.ownerInPaisa)} />}
-          {bs.ownerOutPaisa !== 0 && <Row label="Owner took out" value={signed(-bs.ownerOutPaisa)} />}
-          {bs.openingPaisa !== 0 && (
-            <Row
-              label="Balances from before the software"
-              hint="dues and money typed at import"
-              value={signed(bs.openingPaisa)}
-            />
-          )}
-          <Divider />
-          <Row label="Has − owes" value={signed(bs.equityPaisa)} strong tone={bs.equityPaisa < 0 ? "bad" : "ok"} />
-
-          <Note variant={bs.differencePaisa === 0 ? "ok" : "bad"} className="mt-3">
-            {bs.differencePaisa === 0
-              ? "✓ The books agree: what the hostel has minus what it owes is exactly the profit plus the owner's money."
-              : `The books are off by ${tk(Math.abs(bs.differencePaisa))}. Tell the developer.`}
-          </Note>
-          <p className="text-muted-foreground mt-3 text-[12px]">
-            A payment fills the accounts in this order: {fundOrderLabel(order)} (Settings).
-          </p>
-        </CardContent>
-      </Card>
-    </div>
   );
 }
