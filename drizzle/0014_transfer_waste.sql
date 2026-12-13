@@ -1,0 +1,3 @@
+ALTER TYPE "public"."finance_entry_kind" ADD VALUE 'transfer_waste';--> statement-breakpoint
+ALTER TABLE "finance_entries" DROP CONSTRAINT "finance_entries_transfer_fund";--> statement-breakpoint
+ALTER TABLE "finance_entries" ADD CONSTRAINT "finance_entries_transfer_fund" CHECK (("finance_entries"."kind"::text in ('transfer_out', 'transfer_in', 'transfer_waste')) = ("finance_entries"."fund" IS NULL));

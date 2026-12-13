@@ -46,8 +46,21 @@ export const expenseCategories = pgTable(
  * expense        = money spent (bazar, salary, house rent...)
  * owner_withdraw = the owner took money out (not an expense: profit is not changed)
  * owner_deposit  = the owner put money in (not income)
+ * transfer_out / transfer_in = money moved from one cash box / bKash / bank to another (e.g. bKash cashed out
+ *   and handed over as cash). A pair with the same transfer_id. It belongs to none of the three accounts
+ *   (fund is NULL): only where the money is kept changes.
+ * transfer_waste = what did not arrive (a bKash cash-out fee): it left the first cash box and went to "Waste".
+ *   Also fund NULL: the three accounts do not pay it, it is only counted as money that is gone.
  */
-export const financeEntryKinds = ["expense", "owner_withdraw", "owner_deposit"] as const;
+export const financeEntryKinds = [
+  "expense",
+  "owner_withdraw",
+  "owner_deposit",
+  "transfer_out",
+  "transfer_in",
+  "transfer_waste",
+] as const;
+export const TRANSFER_KINDS = ["transfer_out", "transfer_in", "transfer_waste"] as const;
 export type FinanceEntryKind = (typeof financeEntryKinds)[number];
 export const financeEntryKind = pgEnum("finance_entry_kind", financeEntryKinds);
 
@@ -65,7 +78,8 @@ export const financeEntries = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "restrict" }),
     kind: financeEntryKind("kind").notNull(),
-    fund: fund("fund").notNull(),
+    /** NULL only on transfer rows (see above). */
+    fund: fund("fund"),
     /** Where the money physically came from / went to: cash box, bKash, bank. */
     accountId: uuid("account_id")
       .notNull()
@@ -80,6 +94,8 @@ export const financeEntries = pgTable(
     note: text("note"),
     /** Sent by the form; a double click cannot save the expense twice. */
     requestId: uuid("request_id"),
+    /** The rows of one transfer (out, in, and the waste if any) share this id. */
+    transferId: uuid("transfer_id"),
     reversesId: uuid("reverses_id").references((): AnyPgColumn => financeEntries.id, { onDelete: "restrict" }),
     createdBy: uuid("created_by").references(() => memberships.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -98,11 +114,19 @@ export const financeEntries = pgTable(
       .where(sql`${t.reversesId} IS NOT NULL`),
     index("finance_entries_org_date_idx").on(t.orgId, t.entryDate),
     index("finance_entries_org_fund_date_idx").on(t.orgId, t.fund, t.entryDate),
+    index("finance_entries_transfer_idx")
+      .on(t.transferId)
+      .where(sql`${t.transferId} IS NOT NULL`),
     check(
       "finance_entries_amount_sign",
       sql`(${t.reversesId} IS NULL AND ${t.amountPaisa} > 0) OR (${t.reversesId} IS NOT NULL AND ${t.amountPaisa} < 0)`,
     ),
     check("finance_entries_category", sql`(${t.kind} = 'expense') = (${t.categoryId} IS NOT NULL)`),
+    // Compared as text: a new enum value cannot be used in the migration that adds it.
+    check(
+      "finance_entries_transfer_fund",
+      sql`(${t.kind}::text in ('transfer_out', 'transfer_in', 'transfer_waste')) = (${t.fund} IS NULL)`,
+    ),
   ],
 ).enableRLS();
 

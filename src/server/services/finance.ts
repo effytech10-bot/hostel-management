@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, notInArray, sql } from "drizzle-orm";
 import {
   addMonths,
   currentPeriod,
@@ -11,7 +12,7 @@ import {
   type Period,
 } from "@/lib/dates";
 import { formatTaka, type Paisa } from "@/lib/money";
-import type { FinanceEntryInput, VoidFinanceEntryInput } from "@/lib/validation/finance";
+import type { FinanceEntryInput, TransferInput, VoidFinanceEntryInput } from "@/lib/validation/finance";
 import { writeAudit } from "@/server/audit";
 import { assertRole, type SessionUser } from "@/server/auth/session";
 import { nextCounter } from "@/server/counters";
@@ -28,10 +29,11 @@ import {
   seatAssignments,
   students,
   tokens,
+  TRANSFER_KINDS,
   type FinanceEntryKind,
   type PaymentMethod,
 } from "@/server/db/schema";
-import { LEDGER_HEADS, mealCost, type LedgerHead } from "@/server/domain/billing";
+import { HEAD_LABEL, LEDGER_HEADS, mealCost, type LedgerHead } from "@/server/domain/billing";
 import {
   CASH_SOURCES,
   chargedIncome,
@@ -45,6 +47,7 @@ import {
   type FundMovement,
 } from "@/server/domain/finance";
 import { cashSteps, incomeLines, sumLines, type StatementLine } from "@/server/domain/income-statement";
+import { DEFAULT_WASTE_TITLE, splitTransfer, walletSign } from "@/server/domain/transfer";
 import { AppError } from "@/server/errors";
 import { computeMealCounts } from "./meals";
 import { getEffectiveRates } from "./rates";
@@ -78,6 +81,9 @@ const KIND_TITLE: Record<FinanceEntryKind, string> = {
   expense: "Expense",
   owner_withdraw: "Owner took money out",
   owner_deposit: "Owner put money in",
+  transfer_out: "Transfer out",
+  transfer_in: "Transfer in",
+  transfer_waste: "Waste",
 };
 
 export async function listExpenseCategories(actor: SessionUser): Promise<string[]> {
@@ -91,6 +97,35 @@ export async function listExpenseCategories(actor: SessionUser): Promise<string[
 }
 
 export type SavedEntry = { id: string; voucherNo: string; duplicate: boolean };
+
+type Tx = Parameters<Parameters<ReturnType<typeof db>["transaction"]>[0]>[0];
+
+/** The expense category with this name (any case), made the first time it is used. */
+async function ensureCategory(tx: Tx, actor: SessionUser, name: string) {
+  const find = () =>
+    tx
+      .select({ id: expenseCategories.id, name: expenseCategories.name })
+      .from(expenseCategories)
+      .where(and(eq(expenseCategories.orgId, actor.orgId), sql`lower(${expenseCategories.name}) = lower(${name})`))
+      .limit(1);
+  let [category] = await find();
+  if (!category) {
+    await tx.insert(expenseCategories).values({ orgId: actor.orgId, name }).onConflictDoNothing();
+    [category] = await find();
+    await writeAudit(tx, {
+      orgId: actor.orgId,
+      actorMembershipId: actor.membershipId,
+      action: "expense_category.create",
+      entityType: "expense_category",
+      entityId: category.id,
+      after: { name: category.name },
+    });
+  }
+  return category;
+}
+
+const nextVoucher = async (tx: Tx, orgId: string) =>
+  `V-${String(await nextCounter(tx, orgId, "voucher", 1)).padStart(6, "0")}`;
 
 export async function createFinanceEntry(actor: SessionUser, input: FinanceEntryInput): Promise<SavedEntry> {
   assertRole(actor, "admin");
@@ -123,29 +158,7 @@ export async function createFinanceEntry(actor: SessionUser, input: FinanceEntry
       if (!b) throw new AppError("VALIDATION", "Building not found.");
     }
 
-    let category: { id: string; name: string } | null = null;
-    if (input.kind === "expense") {
-      const name = input.category!;
-      const find = () =>
-        tx
-          .select({ id: expenseCategories.id, name: expenseCategories.name })
-          .from(expenseCategories)
-          .where(and(eq(expenseCategories.orgId, actor.orgId), sql`lower(${expenseCategories.name}) = lower(${name})`))
-          .limit(1);
-      [category] = await find();
-      if (!category) {
-        await tx.insert(expenseCategories).values({ orgId: actor.orgId, name }).onConflictDoNothing();
-        [category] = await find();
-        await writeAudit(tx, {
-          orgId: actor.orgId,
-          actorMembershipId: actor.membershipId,
-          action: "expense_category.create",
-          entityType: "expense_category",
-          entityId: category.id,
-          after: { name: category.name },
-        });
-      }
-    }
+    const category = input.kind === "expense" ? await ensureCategory(tx, actor, input.category!) : null;
 
     const voucherNo = `V-${String(await nextCounter(tx, actor.orgId, "voucher", 1)).padStart(6, "0")}`;
     const title = input.title ?? KIND_TITLE[input.kind];
@@ -190,6 +203,115 @@ export async function createFinanceEntry(actor: SessionUser, input: FinanceEntry
   });
 }
 
+/**
+ * Money moved from one cash box / bKash / bank to another (e.g. bKash cashed out and handed over as cash).
+ * Saves a transfer_out and a transfer_in row with the amount that arrived; when less arrived, the difference
+ * is a transfer_waste row on the first cash box (gone to Waste, no account pays it). All share transfer_id.
+ */
+export async function createTransfer(actor: SessionUser, input: TransferInput): Promise<SavedEntry> {
+  assertRole(actor, "admin");
+  const dateError = entryDateError(input.entryDate);
+  if (dateError) throw new AppError("VALIDATION", dateError);
+  let split: ReturnType<typeof splitTransfer>;
+  try {
+    split = splitTransfer(input.fromAmount, input.toAmount);
+  } catch (e) {
+    throw new AppError("VALIDATION", (e as Error).message);
+  }
+
+  const [existing] = await db()
+    .select({ id: financeEntries.id, voucherNo: financeEntries.voucherNo })
+    .from(financeEntries)
+    .where(and(eq(financeEntries.orgId, actor.orgId), eq(financeEntries.requestId, input.requestId)))
+    .limit(1);
+  if (existing) return { ...existing, duplicate: true };
+
+  return db().transaction(async (tx) => {
+    const accounts = await tx
+      .select()
+      .from(paymentAccounts)
+      .where(
+        and(
+          eq(paymentAccounts.orgId, actor.orgId),
+          inArray(paymentAccounts.id, [input.fromAccountId, input.toAccountId]),
+        ),
+      );
+    const from = accounts.find((a) => a.id === input.fromAccountId);
+    const to = accounts.find((a) => a.id === input.toAccountId);
+    if (!from || !from.isActive || !to || !to.isActive)
+      throw new AppError("VALIDATION", "Choose two active cash / bKash / bank accounts.");
+    if (from.id === to.id) throw new AppError("VALIDATION", "Choose two different accounts.");
+
+    const transferId = randomUUID();
+    const common = {
+      orgId: actor.orgId,
+      entryDate: input.entryDate,
+      note: input.note,
+      transferId,
+      createdBy: actor.membershipId,
+    };
+    const outVoucher = await nextVoucher(tx, actor.orgId);
+    const [out] = await tx
+      .insert(financeEntries)
+      .values({
+        ...common,
+        kind: "transfer_out",
+        fund: null,
+        accountId: from.id,
+        voucherNo: outVoucher,
+        title: `Transfer to ${to.name}`,
+        amountPaisa: split.movedPaisa,
+        requestId: input.requestId,
+      })
+      .returning({ id: financeEntries.id });
+    const inVoucher = await nextVoucher(tx, actor.orgId);
+    await tx.insert(financeEntries).values({
+      ...common,
+      kind: "transfer_in",
+      fund: null,
+      accountId: to.id,
+      voucherNo: inVoucher,
+      title: `Transfer from ${from.name}`,
+      amountPaisa: split.movedPaisa,
+    });
+    let chargeVoucher: string | null = null;
+    const chargeTitle = input.chargeTitle ?? DEFAULT_WASTE_TITLE;
+    if (split.chargePaisa > 0) {
+      chargeVoucher = await nextVoucher(tx, actor.orgId);
+      await tx.insert(financeEntries).values({
+        ...common,
+        kind: "transfer_waste",
+        fund: null,
+        accountId: from.id,
+        voucherNo: chargeVoucher,
+        title: chargeTitle,
+        amountPaisa: split.chargePaisa,
+      });
+    }
+
+    await writeAudit(tx, {
+      orgId: actor.orgId,
+      actorMembershipId: actor.membershipId,
+      action: "finance.transfer",
+      entityType: "finance_entry",
+      entityId: out.id,
+      after: {
+        voucherNo: outVoucher,
+        from: from.name,
+        to: to.name,
+        sentPaisa: input.fromAmount,
+        receivedPaisa: input.toAmount,
+        chargePaisa: split.chargePaisa,
+        chargeTitle: split.chargePaisa > 0 ? chargeTitle : null,
+        chargeVoucher,
+        entryDate: input.entryDate,
+        note: input.note,
+      },
+    });
+    return { id: out.id, voucherNo: outVoucher, duplicate: false };
+  });
+}
+
 /** Cancel a wrong entry: the original stays (marked void) and an opposite entry is added today. */
 export async function voidFinanceEntry(actor: SessionUser, input: VoidFinanceEntryInput): Promise<void> {
   assertRole(actor, "admin");
@@ -203,7 +325,29 @@ export async function voidFinanceEntry(actor: SessionUser, input: VoidFinanceEnt
     if (!entry || entry.reversesId) throw new AppError("NOT_FOUND", "Entry not found.");
     if (entry.voidedAt) throw new AppError("CONFLICT", "This entry is already cancelled.");
 
-    const voucherNo = `V-${String(await nextCounter(tx, actor.orgId, "voucher", 1)).padStart(6, "0")}`;
+    // A transfer is cancelled as a whole: both sides and its charge.
+    const group = entry.transferId
+      ? await tx
+          .select()
+          .from(financeEntries)
+          .where(
+            and(
+              eq(financeEntries.orgId, actor.orgId),
+              eq(financeEntries.transferId, entry.transferId),
+              isNull(financeEntries.reversesId),
+              isNull(financeEntries.voidedAt),
+            ),
+          )
+          .for("update")
+      : [entry];
+    for (const row of group) await voidOne(tx, actor, row, input.reason);
+  });
+}
+
+async function voidOne(tx: Tx, actor: SessionUser, entry: typeof financeEntries.$inferSelect, reason: string) {
+  {
+    const input = { reason };
+    const voucherNo = await nextVoucher(tx, actor.orgId);
     await tx.insert(financeEntries).values({
       orgId: entry.orgId,
       kind: entry.kind,
@@ -217,6 +361,7 @@ export async function voidFinanceEntry(actor: SessionUser, input: VoidFinanceEnt
       entryDate: dhakaDate(),
       note: input.reason,
       reversesId: entry.id,
+      transferId: entry.transferId,
       createdBy: actor.membershipId,
     });
     await tx
@@ -240,7 +385,7 @@ export async function voidFinanceEntry(actor: SessionUser, input: VoidFinanceEnt
       },
       after: { reason: input.reason, reversedBy: voucherNo },
     });
-  });
+  }
 }
 
 export type EntryFilters = { period: Period; fund?: Fund; kind?: FinanceEntryKind };
@@ -262,6 +407,7 @@ export async function listFinanceEntries(actor: SessionUser, f: EntryFilters) {
       voucherNo: financeEntries.voucherNo,
       kind: financeEntries.kind,
       fund: financeEntries.fund,
+      transferId: financeEntries.transferId,
       title: financeEntries.title,
       amountPaisa: financeEntries.amountPaisa,
       entryDate: financeEntries.entryDate,
@@ -373,8 +519,16 @@ async function financeSums(orgId: string, r: Range) {
     })
     .from(financeEntries)
     .leftJoin(expenseCategories, eq(expenseCategories.id, financeEntries.categoryId))
-    .where(and(eq(financeEntries.orgId, orgId), lte(financeEntries.entryDate, r.to)))
-    .groupBy(financeEntries.kind, financeEntries.fund, expenseCategories.name);
+    .where(
+      and(
+        eq(financeEntries.orgId, orgId),
+        lte(financeEntries.entryDate, r.to),
+        // Transfers only move money between cash boxes: no account (fund) changes.
+        notInArray(financeEntries.kind, [...TRANSFER_KINDS]),
+      ),
+    )
+    .groupBy(financeEntries.kind, financeEntries.fund, expenseCategories.name)
+    .then((rows) => rows.map((r) => ({ ...r, fund: r.fund as Fund })));
 }
 
 export type Wallet = {
@@ -447,10 +601,39 @@ async function walletBalances(orgId: string, r: Range): Promise<Wallet[]> {
       refunded.find((x) => x.id === a.id),
       -1,
     );
-    for (const e of entries.filter((x) => x.id === a.id)) add(e, e.kind === "owner_deposit" ? 1 : -1);
+    for (const e of entries.filter((x) => x.id === a.id)) add(e, walletSign(e.kind));
     w.closingPaisa = w.openingPaisa + w.inPaisa - w.outPaisa;
     return w;
   });
+}
+
+/**
+ * Money gone to Waste (what did not arrive in transfers, e.g. a bKash cash-out charge): before the range and
+ * inside it. It left a cash box, but none of the three accounts paid it.
+ */
+async function wasteSums(orgId: string, r: Range) {
+  const [row] = await db()
+    .select({
+      before:
+        sql`coalesce(sum(${financeEntries.amountPaisa}) filter (where ${financeEntries.entryDate} < ${r.start}), 0)`.mapWith(
+          num,
+        ),
+      during:
+        sql`coalesce(sum(${financeEntries.amountPaisa}) filter (where ${financeEntries.entryDate} >= ${r.start}), 0)`.mapWith(
+          num,
+        ),
+    })
+    .from(financeEntries)
+    .where(
+      and(
+        eq(financeEntries.orgId, orgId),
+        eq(financeEntries.kind, "transfer_waste"),
+        lte(financeEntries.entryDate, r.to),
+      ),
+    );
+  const before = row?.before ?? 0;
+  const during = row?.during ?? 0;
+  return { openingPaisa: before, duringPaisa: during, closingPaisa: before + during };
 }
 
 /** Meals of one month: eaten (up to today) and expected (if nobody had turned a meal off), with their money value. */
@@ -541,7 +724,7 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
   const orgId = actor.orgId;
   const range = monthRange(period);
 
-  const [cash, sums, month, wallets, meals, studentRows, [tokenCount], moves] = await Promise.all([
+  const [cash, sums, month, wallets, meals, studentRows, [tokenCount], moves, waste] = await Promise.all([
     ledgerCash(orgId, range),
     financeSums(orgId, range),
     ledgerOfPeriod(orgId, period),
@@ -567,6 +750,7 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
       .from(tokens)
       .where(and(eq(tokens.orgId, orgId), eq(tokens.period, period))),
     ledgerMoves(orgId, range),
+    wasteSums(orgId, range),
   ]);
 
   const totals = fundTotals(cash, sums, moves);
@@ -605,6 +789,8 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
       expensePaisa: accounts.reduce((s, a) => s + a.expensePaisa, 0),
       profitPaisa: accounts.reduce((s, a) => s + a.profitPaisa, 0),
       inHandPaisa: wallets.reduce((s, w) => s + w.closingPaisa, 0),
+      /** Gone in transfers; the three accounts together = money in hand + this. */
+      wastePaisa: waste.closingPaisa,
       accountsPaisa: accounts.reduce((s, a) => s + a.closingPaisa, 0),
       ownerInPaisa: accounts.reduce((s, a) => s + a.ownerInPaisa, 0),
       ownerOutPaisa: accounts.reduce((s, a) => s + a.ownerOutPaisa, 0),
@@ -630,6 +816,7 @@ export async function getFinanceOverview(actor: SessionUser, period: Period) {
       receivedPaisa: receivedFor(["service_charge", "other"]),
     },
     wallets,
+    waste,
   };
 }
 export type FinanceOverview = Awaited<ReturnType<typeof getFinanceOverview>>;
@@ -777,6 +964,159 @@ export async function getCashbook(actor: SessionUser, fund: Fund, period: Period
   return { fund, period, asOf: range.to, openingPaisa: t.openingPaisa, closingPaisa: t.closingPaisa, rows };
 }
 
+/**
+ * Cash book of one cash box / bKash number / bank account: every taka that came in or went out of it,
+ * whichever of the three accounts it belongs to. Transfers between cash boxes show here.
+ */
+export async function getWalletCashbook(actor: SessionUser, walletId: string, period: Period) {
+  assertRole(actor, "admin");
+  const orgId = actor.orgId;
+  const range = monthRange(period);
+  const voidDate = sql<string>`((${payments.voidedAt} at time zone 'Asia/Dhaka')::date)::text`;
+  const [wallets, paid, voided, refunded, entryRows] = await Promise.all([
+    walletBalances(orgId, range),
+    db()
+      .select({
+        id: payments.id,
+        date: payments.paidDate,
+        receiptNo: payments.receiptNo,
+        amountPaisa: payments.amountPaisa,
+        studentName: students.fullName,
+        studentCode: students.studentCode,
+        at: payments.createdAt,
+      })
+      .from(payments)
+      .innerJoin(students, eq(students.id, payments.studentId))
+      .where(
+        and(
+          eq(payments.orgId, orgId),
+          eq(payments.accountId, walletId),
+          gte(payments.paidDate, range.start),
+          lte(payments.paidDate, range.to),
+        ),
+      ),
+    db()
+      .select({
+        id: payments.id,
+        date: voidDate,
+        receiptNo: payments.receiptNo,
+        amountPaisa: payments.amountPaisa,
+        studentName: students.fullName,
+        studentCode: students.studentCode,
+        at: payments.voidedAt,
+      })
+      .from(payments)
+      .innerJoin(students, eq(students.id, payments.studentId))
+      .where(
+        and(
+          eq(payments.orgId, orgId),
+          eq(payments.accountId, walletId),
+          sql`${payments.voidedAt} is not null`,
+          sql`(${payments.voidedAt} at time zone 'Asia/Dhaka')::date >= ${range.start}::date`,
+          sql`(${payments.voidedAt} at time zone 'Asia/Dhaka')::date <= ${range.to}::date`,
+        ),
+      ),
+    db()
+      .select({
+        id: refunds.id,
+        date: refunds.paidDate,
+        amountPaisa: refunds.amountPaisa,
+        studentName: students.fullName,
+        studentCode: students.studentCode,
+        at: refunds.createdAt,
+      })
+      .from(refunds)
+      .innerJoin(students, eq(students.id, refunds.studentId))
+      .where(
+        and(
+          eq(refunds.orgId, orgId),
+          eq(refunds.accountId, walletId),
+          gte(refunds.paidDate, range.start),
+          lte(refunds.paidDate, range.to),
+        ),
+      ),
+    db()
+      .select({
+        id: financeEntries.id,
+        date: financeEntries.entryDate,
+        kind: financeEntries.kind,
+        fund: financeEntries.fund,
+        title: financeEntries.title,
+        voucherNo: financeEntries.voucherNo,
+        amountPaisa: financeEntries.amountPaisa,
+        category: expenseCategories.name,
+        at: financeEntries.createdAt,
+      })
+      .from(financeEntries)
+      .leftJoin(expenseCategories, eq(expenseCategories.id, financeEntries.categoryId))
+      .where(
+        and(
+          eq(financeEntries.orgId, orgId),
+          eq(financeEntries.accountId, walletId),
+          gte(financeEntries.entryDate, range.start),
+          lte(financeEntries.entryDate, range.to),
+        ),
+      ),
+  ]);
+  const wallet = wallets.find((x) => x.id === walletId);
+  if (!wallet) throw new AppError("NOT_FOUND", "Account not found.");
+  const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : "");
+
+  const rows: (CashbookRow & { at: string })[] = [
+    ...paid.map((r) => ({
+      key: `p-${r.id}`,
+      date: r.date,
+      text: `Payment · ${r.studentName}`,
+      detail: `ID ${r.studentCode}`,
+      ref: r.receiptNo,
+      href: `/receipts/${r.id}`,
+      amountPaisa: r.amountPaisa,
+      at: iso(r.at),
+    })),
+    ...voided.map((r) => ({
+      key: `pv-${r.id}`,
+      date: r.date,
+      text: `Payment cancelled · ${r.studentName}`,
+      detail: `ID ${r.studentCode}`,
+      ref: r.receiptNo,
+      href: `/receipts/${r.id}`,
+      amountPaisa: -r.amountPaisa,
+      at: iso(r.at),
+    })),
+    ...refunded.map((r) => ({
+      key: `r-${r.id}`,
+      date: r.date,
+      text: `Given back to student · ${r.studentName}`,
+      detail: `ID ${r.studentCode}`,
+      ref: null,
+      href: null,
+      amountPaisa: -r.amountPaisa,
+      at: iso(r.at),
+    })),
+    ...entryRows.map((r) => ({
+      key: `e-${r.id}`,
+      date: r.date,
+      text: r.title,
+      detail: [r.kind === "expense" ? r.category : KIND_TITLE[r.kind], r.fund ? FUND_LABEL[r.fund] : null]
+        .filter(Boolean)
+        .join(" · "),
+      ref: r.voucherNo,
+      href: null,
+      amountPaisa: walletSign(r.kind) * r.amountPaisa,
+      at: iso(r.at),
+    })),
+  ].sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+
+  return {
+    wallet: { id: wallet.id, name: wallet.name, method: wallet.method },
+    period,
+    asOf: range.to,
+    openingPaisa: wallet.openingPaisa,
+    closingPaisa: wallet.closingPaisa,
+    rows,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Profit & loss and balance sheet
 // ---------------------------------------------------------------------------
@@ -799,7 +1139,7 @@ export async function getStatements(actor: SessionUser, period: Period) {
   const months: Period[] = [];
   for (let p = await firstPeriod(orgId, period); p <= period; p = addMonths(p, 1)) months.push(p);
 
-  const [sums, monthLedger, allLedger, wallets, matrix, mealMonths] = await Promise.all([
+  const [sums, monthLedger, allLedger, wallets, matrix, mealMonths, waste] = await Promise.all([
     financeSums(orgId, range),
     ledgerOfPeriod(orgId, period),
     ledgerOfPeriod(orgId, period, true),
@@ -824,6 +1164,7 @@ export async function getStatements(actor: SessionUser, period: Period) {
       ),
     // ponytail: one meal count per month since the start; store monthly snapshots if this page gets slow.
     Promise.all(months.map((p) => mealMonth(orgId, p, p === period ? range.until : undefined))),
+    wasteSums(orgId, range),
   ]);
 
   // ---- profit & loss ----
@@ -924,8 +1265,10 @@ export async function getStatements(actor: SessionUser, period: Period) {
       ownerOutPaisa: ownerOut,
       profitAllPaisa,
       openingPaisa,
+      /** Money gone in transfers (Waste): a loss no account paid, so it lowers the owner's equity. */
+      wastePaisa: waste.closingPaisa,
       /** Should be 0: anything else means the books do not explain themselves. */
-      differencePaisa: equityPaisa - (ownerNetPaisa + profitAllPaisa + openingPaisa),
+      differencePaisa: equityPaisa - (ownerNetPaisa + profitAllPaisa + openingPaisa - waste.closingPaisa),
     },
   };
 }
@@ -1080,7 +1423,7 @@ export async function getIncomeStatement(actor: SessionUser, period: Period) {
     accounts,
     trend,
     ratesMissing: pl.ratesMissing,
-    entries: entries.map((e) => ({ ...e, fundLabel: FUND_LABEL[e.fund] })),
+    entries: entries.map((e) => ({ ...e, fundLabel: e.fund ? FUND_LABEL[e.fund] : "Transfer" })),
     totals: {
       earned: sumLines(accounts.map((a) => a.earned)),
       spent: sumLines(accounts.map((a) => a.spent)),
@@ -1089,3 +1432,100 @@ export async function getIncomeStatement(actor: SessionUser, period: Period) {
   };
 }
 export type IncomeStatement = Awaited<ReturnType<typeof getIncomeStatement>>;
+
+// ---------------------------------------------------------------------------
+// Actual (cash) income statement: money that really came in and went out
+// ---------------------------------------------------------------------------
+
+export type CashLine = { key: string; label: string; note?: string; paisa: Paisa };
+
+const addLine = (list: CashLine[], line: CashLine) => {
+  if (line.paisa === 0) return;
+  const same = list.find((l) => l.label === line.label);
+  if (same) same.paisa += line.paisa;
+  else list.push({ ...line });
+};
+
+/**
+ * What really happened to the money in the month (or since the start): students' payments, owner money and
+ * credit moved in; expenses, refunds, owner money and credit moved out. Net = in − out, so
+ * balance at the start + net = balance at the end of each account. Transfers and Waste do not belong to an
+ * account; they only show where the money is kept.
+ */
+export async function getCashStatement(actor: SessionUser, period: Period, scope: "month" | "all") {
+  assertRole(actor, "admin");
+  const orgId = actor.orgId;
+  const month = monthRange(period);
+  const range: Range = scope === "month" ? month : { start: "2000-01-01", to: month.to };
+  const [cash, sums, moves, wallets, waste] = await Promise.all([
+    ledgerCash(orgId, range),
+    financeSums(orgId, range),
+    ledgerMoves(orgId, range),
+    walletBalances(orgId, range),
+    wasteSums(orgId, range),
+  ]);
+  const totals = fundTotals(cash, sums, moves);
+  const paidByHead = new Map<LedgerHead, Paisa>();
+  for (const r of cash)
+    if (r.sourceType === "payment" || r.sourceType === "payment_void")
+      paidByHead.set(r.head, (paidByHead.get(r.head) ?? 0) + r.during);
+
+  const accounts = FUNDS.map((f) => {
+    const t = totals[f];
+    const moneyIn: CashLine[] = [];
+    const moneyOut: CashLine[] = [];
+    for (const h of LEDGER_HEADS.filter((h) => fundOfHead(h) === f)) {
+      const v = paidByHead.get(h) ?? 0;
+      if (v > 0) addLine(moneyIn, { key: `paid-${h}`, label: `Students paid · ${HEAD_LABEL[h]}`, paisa: v });
+      else addLine(moneyOut, { key: `paid-${h}`, label: `Payments cancelled · ${HEAD_LABEL[h]}`, paisa: -v });
+    }
+    addLine(moneyIn, { key: "owner-in", label: "Owner put in", paisa: t.ownerInPaisa });
+    let named = 0;
+    for (const [other, v] of Object.entries(t.movedWith ?? {}) as [Fund, Paisa][]) {
+      if (!v) continue;
+      named += v;
+      if (v > 0)
+        addLine(moneyIn, {
+          key: `from-${other}`,
+          label: `Student credit from ${FUND_LABEL[other]}`,
+          note: "a student's extra money there paid a due here",
+          paisa: v,
+        });
+      else
+        addLine(moneyOut, {
+          key: `to-${other}`,
+          label: `Student credit used in ${FUND_LABEL[other]}`,
+          note: "a student's extra money here paid a due there",
+          paisa: -v,
+        });
+    }
+    const rest = t.movedPaisa - named;
+    if (rest > 0) addLine(moneyIn, { key: "moved-in", label: "Student credit moved in", paisa: rest });
+    if (rest < 0) addLine(moneyOut, { key: "moved-out", label: "Student credit moved out", paisa: -rest });
+    for (const e of t.expenses) addLine(moneyOut, { key: `exp-${e.name}`, label: e.name, paisa: e.amountPaisa });
+    addLine(moneyOut, { key: "refund", label: "Given back to students", paisa: t.refundedPaisa });
+    addLine(moneyOut, { key: "owner-out", label: "Owner took out", paisa: t.ownerOutPaisa });
+    const totalIn = moneyIn.reduce((s, l) => s + l.paisa, 0);
+    const totalOut = moneyOut.reduce((s, l) => s + l.paisa, 0);
+    return {
+      fund: f,
+      moneyIn,
+      moneyOut,
+      totalIn,
+      totalOut,
+      net: totalIn - totalOut,
+      openingPaisa: t.openingPaisa,
+      closingPaisa: t.closingPaisa,
+    };
+  });
+
+  return {
+    period,
+    scope,
+    asOf: range.to,
+    accounts,
+    wallets: wallets.map((w) => ({ id: w.id, name: w.name, method: w.method, closingPaisa: w.closingPaisa })),
+    waste,
+  };
+}
+export type CashStatement = Awaited<ReturnType<typeof getCashStatement>>;
