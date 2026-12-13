@@ -39,6 +39,7 @@ import {
   chargedIncome,
   fundOfHead,
   FUND_LABEL,
+  FUND_SHORT,
   FUNDS,
   nettingOtherFund,
   sumFunds,
@@ -864,39 +865,90 @@ function cashText(sourceType: string, amountPaisa: Paisa, notes: string | null, 
   return CASH_TEXT[sourceType] ?? sourceType;
 }
 
-export async function getCashbook(actor: SessionUser, fund: Fund, period: Period) {
+export const CASHBOOK_TYPES = ["payment", "refund", "expense", "owner", "transfer", "credit"] as const;
+export type CashbookType = (typeof CASHBOOK_TYPES)[number];
+export type CashbookFilter = { fund?: Fund; wallet?: string; type?: CashbookType };
+
+export type CashbookDetailRow = CashbookRow & {
+  type: CashbookType;
+  /** Which of the three accounts the money belongs to ("Rent ৳5,000 · Meal ৳3,000" for a split payment). */
+  accountText: string | null;
+  /** Cash box / bKash / bank, or "Waste". */
+  keptIn: string | null;
+};
+
+const ledgerType = (sourceType: string): CashbookType =>
+  sourceType === "refund" ? "refund" : sourceType === "netting" ? "credit" : "payment";
+const entryType = (kind: FinanceEntryKind): CashbookType =>
+  kind === "expense" ? "expense" : kind === "owner_deposit" || kind === "owner_withdraw" ? "owner" : "transfer";
+
+/**
+ * The cash book: every transaction of the month, one row each, with a running balance.
+ * Filters (all optional): one of the three accounts, one cash box / bKash / bank, one kind of transaction.
+ *  - No account filter: the hostel's money as a whole. Student credit moved between two accounts is not shown
+ *    (no money moved), transfers and Waste are.
+ *  - An account filter: only that account's part of each payment; credit moved in / out shows, transfers and
+ *    Waste do not (they belong to no account).
+ * The balance is shown when no kind filter is set; it starts from everything before the month with the same
+ * filters, so it always matches the Overview and the account cards.
+ */
+export async function getCashbookDetail(actor: SessionUser, period: Period, filter: CashbookFilter) {
   assertRole(actor, "admin");
   const orgId = actor.orgId;
   const range = monthRange(period);
-  const heads = LEDGER_HEADS.filter((h) => fundOfHead(h) === fund);
-
-  const [cash, sums, ledgerRows, entryRows] = await Promise.all([
-    ledgerCash(orgId, range),
-    financeSums(orgId, range),
+  const wallet = sql<string | null>`coalesce(${payments.accountId}, ${refunds.accountId})`;
+  const ledgerFrom = () =>
     db()
       .select({
         date: ledgerEntries.entryDate,
         sourceType: ledgerEntries.sourceType,
         sourceId: ledgerEntries.sourceId,
         studentId: ledgerEntries.studentId,
-        studentName: students.fullName,
-        studentCode: students.studentCode,
-        receiptNo: payments.receiptNo,
-        amountPaisa: sql`sum(${moneyIn})`.mapWith(num),
+        head: ledgerEntries.head,
+        walletId: wallet,
+        amountPaisa: sql`coalesce(sum(${moneyIn}), 0)`.mapWith(num),
         notes: sql<string | null>`string_agg(distinct ${ledgerEntries.description}, '|')`,
         at: sql<string>`min(${ledgerEntries.createdAt})`,
       })
       .from(ledgerEntries)
-      .innerJoin(students, eq(students.id, ledgerEntries.studentId))
       .leftJoin(
         payments,
         and(eq(payments.id, ledgerEntries.sourceId), inArray(ledgerEntries.sourceType, ["payment", "payment_void"])),
       )
+      .leftJoin(refunds, and(eq(refunds.id, ledgerEntries.sourceId), eq(ledgerEntries.sourceType, "refund")));
+
+  const [accounts, ledgerBefore, ledgerRows, people, entryBefore, entryRows] = await Promise.all([
+    db()
+      .select({ id: paymentAccounts.id, name: paymentAccounts.name, method: paymentAccounts.method })
+      .from(paymentAccounts)
+      .where(eq(paymentAccounts.orgId, orgId))
+      .orderBy(asc(paymentAccounts.method), asc(paymentAccounts.name)),
+    db()
+      .select({
+        head: ledgerEntries.head,
+        sourceType: ledgerEntries.sourceType,
+        walletId: wallet,
+        amountPaisa: sql`coalesce(sum(${moneyIn}), 0)`.mapWith(num),
+      })
+      .from(ledgerEntries)
+      .leftJoin(
+        payments,
+        and(eq(payments.id, ledgerEntries.sourceId), inArray(ledgerEntries.sourceType, ["payment", "payment_void"])),
+      )
+      .leftJoin(refunds, and(eq(refunds.id, ledgerEntries.sourceId), eq(ledgerEntries.sourceType, "refund")))
       .where(
         and(
           eq(ledgerEntries.orgId, orgId),
           inArray(ledgerEntries.sourceType, [...CASH_SOURCES]),
-          inArray(ledgerEntries.head, heads),
+          sql`${ledgerEntries.entryDate} < ${range.start}`,
+        ),
+      )
+      .groupBy(ledgerEntries.head, ledgerEntries.sourceType, wallet),
+    ledgerFrom()
+      .where(
+        and(
+          eq(ledgerEntries.orgId, orgId),
+          inArray(ledgerEntries.sourceType, [...CASH_SOURCES]),
           gte(ledgerEntries.entryDate, range.start),
           lte(ledgerEntries.entryDate, range.to),
         ),
@@ -906,141 +958,34 @@ export async function getCashbook(actor: SessionUser, fund: Fund, period: Period
         ledgerEntries.sourceType,
         ledgerEntries.sourceId,
         ledgerEntries.studentId,
-        students.fullName,
-        students.studentCode,
-        payments.receiptNo,
+        ledgerEntries.head,
+        wallet,
       ),
     db()
       .select({
-        id: financeEntries.id,
-        date: financeEntries.entryDate,
+        studentId: students.id,
+        name: students.fullName,
+        code: students.studentCode,
+      })
+      .from(students)
+      .where(eq(students.orgId, orgId)),
+    db()
+      .select({
         kind: financeEntries.kind,
-        title: financeEntries.title,
-        voucherNo: financeEntries.voucherNo,
-        amountPaisa: financeEntries.amountPaisa,
-        category: expenseCategories.name,
-        accountName: paymentAccounts.name,
-        at: financeEntries.createdAt,
+        fund: financeEntries.fund,
+        walletId: financeEntries.accountId,
+        amountPaisa: sql`coalesce(sum(${financeEntries.amountPaisa}), 0)`.mapWith(num),
       })
       .from(financeEntries)
-      .innerJoin(paymentAccounts, eq(paymentAccounts.id, financeEntries.accountId))
-      .leftJoin(expenseCategories, eq(expenseCategories.id, financeEntries.categoryId))
-      .where(
-        and(
-          eq(financeEntries.orgId, orgId),
-          eq(financeEntries.fund, fund),
-          gte(financeEntries.entryDate, range.start),
-          lte(financeEntries.entryDate, range.to),
-        ),
-      ),
-  ]);
-
-  const rows: (CashbookRow & { at: string })[] = [
-    ...ledgerRows
-      .filter((r) => r.amountPaisa !== 0)
-      .map((r) => ({
-        key: `l-${r.sourceType}-${r.sourceId ?? r.studentId}-${r.date}`,
-        date: r.date,
-        text: `${cashText(r.sourceType, r.amountPaisa, r.notes, fund)} · ${r.studentName}`,
-        detail: `ID ${r.studentCode}`,
-        ref: r.receiptNo,
-        href: r.receiptNo && r.sourceId ? `/receipts/${r.sourceId}` : null,
-        amountPaisa: r.amountPaisa,
-        at: new Date(r.at).toISOString(),
-      })),
-    ...entryRows.map((r) => ({
-      key: `e-${r.id}`,
-      date: r.date,
-      text: r.title,
-      detail: [r.kind === "expense" ? r.category : KIND_TITLE[r.kind], r.accountName].filter(Boolean).join(" · "),
-      ref: r.voucherNo,
-      href: null,
-      amountPaisa: effect(r.kind, r.amountPaisa),
-      at: r.at.toISOString(),
-    })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
-
-  const t = fundTotals(cash, sums)[fund];
-  return { fund, period, asOf: range.to, openingPaisa: t.openingPaisa, closingPaisa: t.closingPaisa, rows };
-}
-
-/**
- * Cash book of one cash box / bKash number / bank account: every taka that came in or went out of it,
- * whichever of the three accounts it belongs to. Transfers between cash boxes show here.
- */
-export async function getWalletCashbook(actor: SessionUser, walletId: string, period: Period) {
-  assertRole(actor, "admin");
-  const orgId = actor.orgId;
-  const range = monthRange(period);
-  const voidDate = sql<string>`((${payments.voidedAt} at time zone 'Asia/Dhaka')::date)::text`;
-  const [wallets, paid, voided, refunded, entryRows] = await Promise.all([
-    walletBalances(orgId, range),
-    db()
-      .select({
-        id: payments.id,
-        date: payments.paidDate,
-        receiptNo: payments.receiptNo,
-        amountPaisa: payments.amountPaisa,
-        studentName: students.fullName,
-        studentCode: students.studentCode,
-        at: payments.createdAt,
-      })
-      .from(payments)
-      .innerJoin(students, eq(students.id, payments.studentId))
-      .where(
-        and(
-          eq(payments.orgId, orgId),
-          eq(payments.accountId, walletId),
-          gte(payments.paidDate, range.start),
-          lte(payments.paidDate, range.to),
-        ),
-      ),
-    db()
-      .select({
-        id: payments.id,
-        date: voidDate,
-        receiptNo: payments.receiptNo,
-        amountPaisa: payments.amountPaisa,
-        studentName: students.fullName,
-        studentCode: students.studentCode,
-        at: payments.voidedAt,
-      })
-      .from(payments)
-      .innerJoin(students, eq(students.id, payments.studentId))
-      .where(
-        and(
-          eq(payments.orgId, orgId),
-          eq(payments.accountId, walletId),
-          sql`${payments.voidedAt} is not null`,
-          sql`(${payments.voidedAt} at time zone 'Asia/Dhaka')::date >= ${range.start}::date`,
-          sql`(${payments.voidedAt} at time zone 'Asia/Dhaka')::date <= ${range.to}::date`,
-        ),
-      ),
-    db()
-      .select({
-        id: refunds.id,
-        date: refunds.paidDate,
-        amountPaisa: refunds.amountPaisa,
-        studentName: students.fullName,
-        studentCode: students.studentCode,
-        at: refunds.createdAt,
-      })
-      .from(refunds)
-      .innerJoin(students, eq(students.id, refunds.studentId))
-      .where(
-        and(
-          eq(refunds.orgId, orgId),
-          eq(refunds.accountId, walletId),
-          gte(refunds.paidDate, range.start),
-          lte(refunds.paidDate, range.to),
-        ),
-      ),
+      .where(and(eq(financeEntries.orgId, orgId), sql`${financeEntries.entryDate} < ${range.start}`))
+      .groupBy(financeEntries.kind, financeEntries.fund, financeEntries.accountId),
     db()
       .select({
         id: financeEntries.id,
         date: financeEntries.entryDate,
         kind: financeEntries.kind,
         fund: financeEntries.fund,
+        walletId: financeEntries.accountId,
         title: financeEntries.title,
         voucherNo: financeEntries.voucherNo,
         amountPaisa: financeEntries.amountPaisa,
@@ -1052,70 +997,132 @@ export async function getWalletCashbook(actor: SessionUser, walletId: string, pe
       .where(
         and(
           eq(financeEntries.orgId, orgId),
-          eq(financeEntries.accountId, walletId),
           gte(financeEntries.entryDate, range.start),
           lte(financeEntries.entryDate, range.to),
         ),
       ),
   ]);
-  const wallet = wallets.find((x) => x.id === walletId);
-  if (!wallet) throw new AppError("NOT_FOUND", "Account not found.");
-  const iso = (d: Date | string | null) => (d ? new Date(d).toISOString() : "");
 
-  const rows: (CashbookRow & { at: string })[] = [
-    ...paid.map((r) => ({
-      key: `p-${r.id}`,
-      date: r.date,
-      text: `Payment · ${r.studentName}`,
-      detail: `ID ${r.studentCode}`,
-      ref: r.receiptNo,
-      href: `/receipts/${r.id}`,
-      amountPaisa: r.amountPaisa,
-      at: iso(r.at),
-    })),
-    ...voided.map((r) => ({
-      key: `pv-${r.id}`,
-      date: r.date,
-      text: `Payment cancelled · ${r.studentName}`,
-      detail: `ID ${r.studentCode}`,
-      ref: r.receiptNo,
-      href: `/receipts/${r.id}`,
-      amountPaisa: -r.amountPaisa,
-      at: iso(r.at),
-    })),
-    ...refunded.map((r) => ({
-      key: `r-${r.id}`,
-      date: r.date,
-      text: `Given back to student · ${r.studentName}`,
-      detail: `ID ${r.studentCode}`,
-      ref: null,
-      href: null,
-      amountPaisa: -r.amountPaisa,
-      at: iso(r.at),
-    })),
-    ...entryRows.map((r) => ({
+  const walletName = new Map(accounts.map((a) => [a.id, a.name]));
+  const person = new Map(people.map((p) => [p.studentId, p]));
+  const receiptOf = new Map<string, string>();
+  const paymentIds = [
+    ...new Set(
+      ledgerRows
+        .filter((r) => r.sourceType !== "refund" && r.sourceType !== "netting" && r.sourceId)
+        .map((r) => r.sourceId!),
+    ),
+  ];
+  if (paymentIds.length) {
+    const rows = await db()
+      .select({ id: payments.id, receiptNo: payments.receiptNo })
+      .from(payments)
+      .where(inArray(payments.id, paymentIds));
+    for (const r of rows) receiptOf.set(r.id, r.receiptNo);
+  }
+
+  const byAccount = !!filter.fund;
+  // Same rules for the rows of the month and for the balance before it.
+  const ledgerKept = (r: { head: LedgerHead; sourceType: string; walletId: string | null }) =>
+    (r.sourceType !== "netting" || byAccount) &&
+    (!filter.fund || fundOfHead(r.head) === filter.fund) &&
+    (!filter.wallet || r.walletId === filter.wallet);
+  const entryKept = (r: { kind: FinanceEntryKind; fund: Fund | null; walletId: string }) =>
+    (!filter.fund || r.fund === filter.fund) && (!filter.wallet || r.walletId === filter.wallet);
+  const entrySign = (kind: FinanceEntryKind) => (byAccount ? effect(kind, 1) : walletSign(kind));
+
+  const openingPaisa =
+    ledgerBefore
+      .filter((r) => ledgerKept({ ...r, head: r.head as LedgerHead }))
+      .reduce((s, r) => s + r.amountPaisa, 0) +
+    entryBefore.filter(entryKept).reduce((s, r) => s + entrySign(r.kind) * r.amountPaisa, 0);
+
+  // One row per transaction: a payment's parts (rent, meal …) are put together.
+  const groups = new Map<string, (typeof ledgerRows)[number][]>();
+  for (const r of ledgerRows) {
+    if (!ledgerKept({ ...r, head: r.head as LedgerHead }) || r.amountPaisa === 0) continue;
+    const key = `${r.sourceType}|${r.sourceId ?? r.studentId}|${r.date}`;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const rows: (CashbookDetailRow & { at: string })[] = [];
+  for (const [key, parts] of groups) {
+    const first = parts[0];
+    const amountPaisa = parts.reduce((s, p) => s + p.amountPaisa, 0);
+    if (amountPaisa === 0) continue;
+    const st = first.sourceType;
+    const who = person.get(first.studentId);
+    const perFund = new Map<Fund, Paisa>();
+    for (const p of parts) {
+      const f = fundOfHead(p.head as LedgerHead);
+      perFund.set(f, (perFund.get(f) ?? 0) + p.amountPaisa);
+    }
+    const notes = parts
+      .map((p) => p.notes)
+      .filter(Boolean)
+      .join("|");
+    const text =
+      st === "netting" && filter.fund
+        ? cashText(st, amountPaisa, notes, filter.fund)
+        : st === "payment"
+          ? "Payment"
+          : st === "payment_void"
+            ? "Payment cancelled"
+            : st === "refund"
+              ? "Given back to student"
+              : (CASH_TEXT[st] ?? st);
+    const receipt = first.sourceId ? receiptOf.get(first.sourceId) : undefined;
+    rows.push({
+      key: `l-${key}`,
+      type: ledgerType(st),
+      date: first.date,
+      text: who ? `${text} · ${who.name}` : text,
+      detail: who ? `ID ${who.code}` : null,
+      ref: receipt ?? null,
+      href: receipt && first.sourceId ? `/receipts/${first.sourceId}` : null,
+      accountText: [...perFund]
+        .filter(([, v]) => v !== 0)
+        .map(([f, v]) => (perFund.size > 1 ? `${FUND_SHORT[f]} ${formatTaka(Math.abs(v))}` : FUND_LABEL[f]))
+        .join(" · "),
+      keptIn: first.walletId ? (walletName.get(first.walletId) ?? null) : null,
+      amountPaisa,
+      at: new Date(parts.map((p) => p.at).sort()[0]).toISOString(),
+    });
+  }
+  for (const r of entryRows) {
+    if (!entryKept(r)) continue;
+    rows.push({
       key: `e-${r.id}`,
+      type: entryType(r.kind),
       date: r.date,
       text: r.title,
-      detail: [r.kind === "expense" ? r.category : KIND_TITLE[r.kind], r.fund ? FUND_LABEL[r.fund] : null]
-        .filter(Boolean)
-        .join(" · "),
+      detail: r.kind === "expense" ? r.category : KIND_TITLE[r.kind] === r.title ? null : KIND_TITLE[r.kind],
       ref: r.voucherNo,
       href: null,
-      amountPaisa: walletSign(r.kind) * r.amountPaisa,
-      at: iso(r.at),
-    })),
-  ].sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+      accountText: r.fund ? FUND_LABEL[r.fund] : null,
+      keptIn:
+        r.kind === "transfer_waste"
+          ? `${walletName.get(r.walletId) ?? ""} → Waste`
+          : (walletName.get(r.walletId) ?? null),
+      amountPaisa: entrySign(r.kind) * r.amountPaisa,
+      at: r.at.toISOString(),
+    });
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.at.localeCompare(b.at));
+  const shown = filter.type ? rows.filter((r) => r.type === filter.type) : rows;
+  const closingPaisa = openingPaisa + rows.reduce((s, r) => s + r.amountPaisa, 0);
 
   return {
-    wallet: { id: wallet.id, name: wallet.name, method: wallet.method },
     period,
     asOf: range.to,
-    openingPaisa: wallet.openingPaisa,
-    closingPaisa: wallet.closingPaisa,
-    rows,
+    filter,
+    wallets: accounts,
+    /** Shown only without a kind filter (a running balance of some rows would mean nothing). */
+    openingPaisa,
+    closingPaisa,
+    rows: shown,
   };
 }
+export type CashbookDetail = Awaited<ReturnType<typeof getCashbookDetail>>;
 
 // ---------------------------------------------------------------------------
 // Profit & loss and balance sheet

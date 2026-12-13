@@ -25,8 +25,10 @@ import {
   type StatementScope,
 } from "./income-statement-view";
 import {
-  getCashbook,
-  getWalletCashbook,
+  CASHBOOK_TYPES,
+  getCashbookDetail,
+  type CashbookFilter,
+  type CashbookType,
   getFinanceOverview,
   listExpenseCategories,
   listFinanceEntries,
@@ -114,7 +116,9 @@ export async function FinancePage({
   const monthParam = one(searchParams.month);
   const period =
     monthParam && isValidPeriod(monthParam) && monthParam <= currentPeriod() ? monthParam : currentPeriod();
-  const fund = (FUNDS.find((f) => f === one(searchParams.fund)) ?? "meal") as Fund;
+  // Cash book filters; nothing chosen = everything.
+  const fund = FUNDS.find((f) => f === one(searchParams.fund));
+  const cbType = CASHBOOK_TYPES.find((t) => t === one(searchParams.type));
   const statement = parseStatementParams({
     acct: one(searchParams.acct),
     scope: one(searchParams.scope),
@@ -125,8 +129,9 @@ export async function FinancePage({
   const href = (p: {
     tab?: Tab;
     month?: Period;
-    fund?: Fund;
+    fund?: Fund | "all";
     wallet?: string;
+    type?: CashbookType | "all";
     acct?: StatementAccount;
     scope?: StatementScope;
     basis?: StatementBasis;
@@ -134,9 +139,12 @@ export async function FinancePage({
     const t = p.tab ?? tab;
     const q = new URLSearchParams({ tab: t, month: p.month ?? period });
     if (t === "cashbook") {
-      if (p.wallet) q.set("wallet", p.wallet);
-      else if (p.fund || !wallet) q.set("fund", p.fund ?? fund);
-      else q.set("wallet", wallet);
+      const f = p.fund ?? fund;
+      const w = p.wallet ?? wallet;
+      const ty = p.type ?? cbType;
+      if (f && f !== "all") q.set("fund", f);
+      if (w && w !== "all") q.set("wallet", w);
+      if (ty && ty !== "all") q.set("type", ty);
     }
     if (t === "income") {
       q.set("acct", p.acct ?? statement.account);
@@ -157,12 +165,13 @@ export async function FinancePage({
         </Button>
         <form method="get" className="flex items-center gap-2">
           <input type="hidden" name="tab" value={tab} />
-          {tab === "cashbook" &&
-            (wallet ? (
-              <input type="hidden" name="wallet" value={wallet} />
-            ) : (
-              <input type="hidden" name="fund" value={fund} />
-            ))}
+          {tab === "cashbook" && (
+            <>
+              {fund && <input type="hidden" name="fund" value={fund} />}
+              {wallet && <input type="hidden" name="wallet" value={wallet} />}
+              {cbType && <input type="hidden" name="type" value={cbType} />}
+            </>
+          )}
           {tab === "income" && (
             <>
               <input type="hidden" name="acct" value={statement.account} />
@@ -195,7 +204,9 @@ export async function FinancePage({
       />
 
       {tab === "overview" && <Overview actor={actor} period={period} href={href} />}
-      {tab === "cashbook" && <Cashbook actor={actor} period={period} fund={fund} wallet={wallet} href={href} />}
+      {tab === "cashbook" && (
+        <Cashbook actor={actor} period={period} filter={{ fund, wallet, type: cbType }} href={href} />
+      )}
       {tab === "income" && (
         <IncomeStatementView
           actor={actor}
@@ -222,7 +233,7 @@ async function Overview({
 }: {
   actor: SessionUser;
   period: Period;
-  href: (p: { tab?: Tab; fund?: Fund; wallet?: string }) => string;
+  href: (p: { tab?: Tab; fund?: Fund | "all"; wallet?: string }) => string;
 }) {
   const d = await getFinanceOverview(actor, period);
   const month = formatPeriod(period);
@@ -745,23 +756,29 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
 // Cash book
 // ---------------------------------------------------------------------------
 
+const TYPE_LABEL: Record<CashbookType, string> = {
+  payment: "Payments",
+  refund: "Refunds",
+  expense: "Expenses",
+  owner: "Owner money",
+  transfer: "Transfers",
+  credit: "Credit moved",
+};
+
+/** Every transaction of the month in one list; filters are optional. */
 async function Cashbook({
   actor,
   period,
-  fund,
-  wallet,
+  filter,
   href,
 }: {
   actor: SessionUser;
   period: Period;
-  fund: Fund;
-  wallet?: string;
-  href: (p: { fund?: Fund; wallet?: string }) => string;
+  filter: CashbookFilter;
+  href: (p: { fund?: Fund | "all"; wallet?: string; type?: CashbookType | "all" }) => string;
 }) {
-  const wallets = await listPaymentAccounts(actor);
-  const walletBook = wallet ? await getWalletCashbook(actor, wallet, period) : null;
-  const book = walletBook ?? (await getCashbook(actor, fund, period));
-  // Running balance after each line, oldest first.
+  const book = await getCashbookDetail(actor, period, filter);
+  const showBalance = !filter.type;
   const balances: number[] = [];
   book.rows.reduce((bal, r) => {
     balances.push(bal + r.amountPaisa);
@@ -769,81 +786,92 @@ async function Cashbook({
   }, book.openingPaisa);
   const moneyIn = book.rows.filter((r) => r.amountPaisa > 0).reduce((s, r) => s + r.amountPaisa, 0);
   const moneyOut = -book.rows.filter((r) => r.amountPaisa < 0).reduce((s, r) => s + r.amountPaisa, 0);
+  const walletName = book.wallets.find((w) => w.id === filter.wallet)?.name;
+  const what = [
+    filter.fund ? FUND_LABEL[filter.fund] : "All accounts",
+    walletName ? `kept in ${walletName}` : null,
+    filter.type ? TYPE_LABEL[filter.type].toLowerCase() : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const pill = (active: boolean) =>
+    cn(
+      "rounded-[8px] px-2.5 py-1 text-[12.5px] font-semibold transition-colors",
+      active ? "bg-brand text-white" : "text-ink-2 hover:bg-surface-2",
+    );
+  const group = (label: string, items: { key: string; label: string; href: string; active: boolean }[]) => (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-muted-foreground w-20 text-[11.5px] font-semibold uppercase">{label}</span>
+      <div className="border-line bg-surface flex flex-wrap gap-1 rounded-[10px] border p-1">
+        {items.map((i) => (
+          <Link key={i.key} href={i.href} className={pill(i.active)} aria-current={i.active ? "page" : undefined}>
+            {i.label}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-col items-stretch gap-3">
         <div>
-          <CardTitle className="flex items-center gap-2">
-            {walletBook ? (
-              <>
-                {walletBook.wallet.name}
-                <span className="text-muted-foreground text-[13px] font-medium">
-                  {METHOD_LABEL[walletBook.wallet.method]}
-                </span>
-              </>
-            ) : (
-              <>
-                <FundDot fund={fund} />
-                {FUND_LABEL[fund]}
-              </>
-            )}{" "}
-            · {formatPeriod(period)}
-          </CardTitle>
+          <CardTitle>Cash book · {formatPeriod(period)}</CardTitle>
           <CardDescription>
-            {walletBook
-              ? "Every taka that came into or went out of this cash box / mobile banking / bank, transfers included."
-              : "Every taka that went into or out of this account, day by day."}
+            Every transaction, one line each: payments, refunds, expenses, owner money and transfers. Showing: {what}.
           </CardDescription>
         </div>
-        <div className="flex flex-col items-end gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground text-[11.5px] font-semibold uppercase">Account</span>
-            <TabsNav
-              items={FUNDS.map((f) => ({
-                key: f,
-                label: FUND_SHORT[f],
-                href: href({ fund: f }),
-                active: !walletBook && f === fund,
-              }))}
-            />
-          </div>
-          {wallets.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground text-[11.5px] font-semibold uppercase">Kept in</span>
-              <TabsNav
-                items={wallets.map((w) => ({
-                  key: w.id,
-                  label: w.name,
-                  href: href({ wallet: w.id }),
-                  active: walletBook?.wallet.id === w.id,
-                }))}
-              />
-            </div>
-          )}
+        <div className="flex flex-col gap-2">
+          {group("Account", [
+            { key: "all", label: "All", href: href({ fund: "all" }), active: !filter.fund },
+            ...FUNDS.map((f) => ({ key: f, label: FUND_SHORT[f], href: href({ fund: f }), active: filter.fund === f })),
+          ])}
+          {book.wallets.length > 0 &&
+            group("Kept in", [
+              { key: "all", label: "All", href: href({ wallet: "all" }), active: !filter.wallet },
+              ...book.wallets.map((w) => ({
+                key: w.id,
+                label: w.name,
+                href: href({ wallet: w.id }),
+                active: filter.wallet === w.id,
+              })),
+            ])}
+          {group("Type", [
+            { key: "all", label: "All", href: href({ type: "all" }), active: !filter.type },
+            ...CASHBOOK_TYPES.filter((t) => t !== "credit" || filter.fund).map((t) => ({
+              key: t,
+              label: TYPE_LABEL[t],
+              href: href({ type: t }),
+              active: filter.type === t,
+            })),
+          ])}
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="overflow-x-auto">
         <Table>
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>
               <TableHead>What</TableHead>
               <TableHead>No.</TableHead>
+              <TableHead>Account</TableHead>
+              <TableHead>Kept in</TableHead>
               <TableHead className="text-right">In</TableHead>
               <TableHead className="text-right">Out</TableHead>
-              <TableHead className="text-right">Balance</TableHead>
+              {showBalance && <TableHead className="text-right">Balance</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow className="bg-surface-2 font-semibold">
-              <TableCell colSpan={5}>Balance at the start of the month</TableCell>
-              <TableCell className="text-right tabular-nums">{tk(book.openingPaisa)}</TableCell>
-            </TableRow>
+            {showBalance && (
+              <TableRow className="bg-surface-2 font-semibold">
+                <TableCell colSpan={7}>Balance at the start of the month</TableCell>
+                <TableCell className="text-right tabular-nums">{tk(book.openingPaisa)}</TableCell>
+              </TableRow>
+            )}
             {book.rows.map((r, i) => (
               <TableRow key={r.key}>
-                <TableCell className="tabular-nums">{formatDate(r.date)}</TableCell>
-                <TableCell className="max-w-80 whitespace-normal">
+                <TableCell className="whitespace-nowrap tabular-nums">{formatDate(r.date)}</TableCell>
+                <TableCell className="max-w-72 whitespace-normal">
                   {r.text}
                   {r.detail && <span className="text-muted-foreground ml-1.5 text-xs">{r.detail}</span>}
                 </TableCell>
@@ -856,28 +884,45 @@ async function Cashbook({
                     r.ref
                   )}
                 </TableCell>
+                <TableCell className="text-[12.5px] whitespace-normal">
+                  {r.accountText ?? <span className="text-muted-foreground">—</span>}
+                </TableCell>
+                <TableCell className="text-[12.5px] whitespace-nowrap">
+                  {r.keptIn ?? <span className="text-muted-foreground">—</span>}
+                </TableCell>
                 <TableCell className="text-right tabular-nums">{r.amountPaisa > 0 ? tk(r.amountPaisa) : ""}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.amountPaisa < 0 ? tk(-r.amountPaisa) : ""}</TableCell>
-                <TableCell className={cn("text-right tabular-nums", balances[i] < 0 && "text-bad")}>
-                  {tk(balances[i])}
-                </TableCell>
+                {showBalance && (
+                  <TableCell className={cn("text-right tabular-nums", balances[i] < 0 && "text-bad")}>
+                    {tk(balances[i])}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
             {book.rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="text-muted-foreground py-5 text-center">
-                  No money moved here this month.
+                <TableCell colSpan={showBalance ? 8 : 7} className="text-muted-foreground py-5 text-center">
+                  Nothing this month.
                 </TableCell>
               </TableRow>
             )}
             <TableRow className="bg-surface-2 font-bold">
-              <TableCell colSpan={3}>Total · balance on {formatDate(book.asOf)}</TableCell>
+              <TableCell colSpan={5}>
+                {showBalance ? `Total · balance on ${formatDate(book.asOf)}` : `Total · ${book.rows.length} lines`}
+              </TableCell>
               <TableCell className="text-right tabular-nums">{tk(moneyIn)}</TableCell>
               <TableCell className="text-right tabular-nums">{tk(moneyOut)}</TableCell>
-              <TableCell className="text-right tabular-nums">{tk(book.closingPaisa)}</TableCell>
+              {showBalance && <TableCell className="text-right tabular-nums">{tk(book.closingPaisa)}</TableCell>}
             </TableRow>
           </TableBody>
         </Table>
+        {!filter.fund && (
+          <p className="text-muted-foreground mt-3 text-[12px]">
+            All accounts: student credit moved between Rent, Meal and Service is not shown (no money moved); choose an
+            account to see it. Transfers between cash, bKash and bank show on both sides; what did not arrive goes to
+            Waste.
+          </p>
+        )}
       </CardContent>
     </Card>
   );

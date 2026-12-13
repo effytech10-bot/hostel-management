@@ -98,8 +98,9 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       part: the accounts after it take the difference up to their dues, the rest goes to Meal (`rebalanceParts`).
       Inside one account the oldest month is paid first (`allocateByFund`).
     - Screens: Overview (earned / spent / profit / money in hand, one money-flow picture per account (`buildAccountFlow`: start + in = out + end), one card per account,
-      cash-bKash-bank balances), Cash book per account, Income statement, Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
+      cash-bKash-bank balances), Cash book (every transaction, filters: account / kept in / type; `getCashbookDetail`), Income statement (Actual = cash in/out, default; Theoretical = earned/spent), Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
       Meal card compares expected meals with meals eaten; Rent card compares rent charged with rent received.
+    - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: three accounts = cash + bKash + bank + Waste. Migrations 0013, 0014.
     - Expenses & owner money is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
     - Profit: Rent = rent charged, Meal = meals eaten × rate (not the deposit), Service = service + other
       charges. Advance is the student's money, never income. Owner took / put money changes balance, not profit.
@@ -132,16 +133,16 @@ and the "service charge this month" switch. Do not re-add them.
 - **Finance rules to confirm with the client** (built on these assumptions): meal income = meals eaten × rate;
   "other" charges count as Service; student credit is netted in the Settings payment order; the default
   expense date range is from the 1st of last month to today.
-- **Finance test rows in the demo org** (marked "self-test", all voided / cancelled): payments R-000092,
-  R-000093, R-000095, vouchers V-000001 to V-000005, categories "Bazar" and "Gas cylinder".
-- **No account-to-account transfer** in Finance (not chosen); vendors, salary/payroll and stock do not exist
-  yet (salary is only an expense category).
-- **`package-lock.json`** is slightly out of sync with `package.json` (`npm ci` can fail with "@emnapi
-  missing"). Fix: run `npm install` once and commit the lock file.
+- Vendors, salary/payroll and stock do not exist yet (salary is only an expense category).
 - **Data:** everything in both orgs is test data so far. The real org (`rangdhanu`) has 4 test students with
   September admission tokens and October tokens; they must be cleared before real go-live (ask first).
-  The demo org has students covering every payment case (paid, partial, unpaid, overpaid, void, early token,
-  carried, left with refund).
+  The demo org was rebuilt on 14 Dec 2026 with realistic data for Aug - Dec 2026 by `scripts/demo-data.ts`
+  (2 buildings "178" and "187/3", 28 seats, 30 students of whom 2 left, monthly tokens, payments by cash /
+  bKash / bank with good, late, partial, overpaying and chronic payers, one voided payment, meal offs, a Puja
+  holiday, rate change in November, expenses, owner money, transfers with bKash charges to Waste). The script
+  runs the app's own services under a simulated clock, in date windows (each window must stay under ~170 s):
+  `npx tsx --require <server-only shim> scripts/demo-data.ts --phase wipe --yes | setup | run --from --to | summary`.
+  It only touches the org with slug `rangdhanu-demo`.
 - **Login history** is not in the audit log (only Supabase's own auth logs have it).
 - A stale local branch `feature/readable-audit-log` exists on a teammate's laptop with an older copy of the
   audit-log work. It must not be pushed; the merged PR #6 is the real one.
