@@ -8,6 +8,7 @@ export type NavIcon =
   | "payments"
   | "tokens"
   | "finance"
+  | "expenses"
   | "reports"
   | "users"
   | "settings"
@@ -30,6 +31,7 @@ export const NAV: Record<MemberRole, NavItem[]> = {
     { label: "Payments", href: "/admin/payments", icon: "payments" },
     { label: "Tokens", href: "/admin/tokens", icon: "tokens" },
     { label: "Finance", href: "/admin/finance", icon: "finance" },
+    { label: "Expenses", href: "/admin/expenses", icon: "expenses" },
     { label: "Reports", href: "/admin/reports", icon: "reports" },
     { label: "Users", href: "/admin/users", icon: "users" },
     { label: "Settings", href: "/admin/settings", icon: "settings" },

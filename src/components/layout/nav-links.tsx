@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Building,
   FileText,
+  HandCoins,
   Landmark,
   LayoutDashboard,
   Receipt,
@@ -27,6 +28,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   payments: Wallet,
   tokens: Receipt,
   finance: Landmark,
+  expenses: HandCoins,
   reports: FileText,
   users: UserCog,
   settings: Settings,

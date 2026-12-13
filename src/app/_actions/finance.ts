@@ -16,6 +16,7 @@ export async function createFinanceEntryAction(_prev: EntryState, formData: Form
   );
   if (!value) return state;
   revalidatePath("/admin/finance");
+  revalidatePath("/admin/expenses");
   return { ok: true, saved: value, message: `Saved. Voucher ${value.voucherNo}.` };
 }
 
@@ -24,5 +25,6 @@ export async function voidFinanceEntryAction(_prev: ActionState, formData: FormD
   const { state } = await runForm(voidFinanceEntrySchema, formToObject(formData), (d) => voidFinanceEntry(actor, d));
   if (!state.ok) return state;
   revalidatePath("/admin/finance");
+  revalidatePath("/admin/expenses");
   return { ok: true, message: "Cancelled. The money is back in the account." };
 }
