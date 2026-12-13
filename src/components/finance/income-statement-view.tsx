@@ -3,12 +3,12 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Note } from "@/components/ui/note";
 import { formatDate, formatPeriod, periodEnd, type Period } from "@/lib/dates";
-import { formatTaka } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/server/auth/session";
 import { FUND_COLOR, FUND_LABEL, FUNDS, type Fund } from "@/server/domain/finance";
 import type { StatementLine } from "@/server/domain/income-statement";
 import { getIncomeStatement, type IncomeStatement } from "@/server/services/finance";
+import { Lines, Section, StatementPaper, Total, type StatementRow } from "./statement-paper";
 
 /**
  * Income statement in the usual accounting layout (like a printed / Excel statement):
@@ -30,13 +30,7 @@ export function parseStatementParams(p: { acct?: string; scope?: string }) {
   return { account, scope };
 }
 
-/** Accounting style: 1,49,900.00 and a negative amount in brackets (40,700.00). */
-const amt = (paisa: number) => {
-  const t = formatTaka(Math.abs(paisa), { symbol: false, alwaysDecimals: true });
-  return paisa < 0 ? `(${t})` : t;
-};
-
-type Row = { key: string; label: string; note?: string; paisa: number };
+type Row = StatementRow;
 
 function pick(lines: StatementLine[], scope: StatementScope): Row[] {
   return lines
@@ -70,65 +64,6 @@ export function statementOf(s: Pick<IncomeStatement, "accounts">, account: State
   const totalIncome = income.reduce((t, r) => t + r.paisa, 0);
   const totalExpenses = expenses.reduce((t, r) => t + r.paisa, 0);
   return { income, expenses, totalIncome, totalExpenses, net: totalIncome - totalExpenses };
-}
-
-// ---------------------------------------------------------------------------
-// Rows of the statement: label | amount of each line | totals
-// ---------------------------------------------------------------------------
-
-const GRID =
-  "grid grid-cols-[minmax(0,1fr)_5.6rem_6.2rem] sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem] items-baseline gap-x-2 sm:gap-x-3";
-
-function Section({ children }: { children: React.ReactNode }) {
-  return <div className="text-ink pt-6 pb-1 text-[15px] font-extrabold tracking-[0.04em] uppercase">{children}</div>;
-}
-
-function Item({ row, last }: { row: Row; last: boolean }) {
-  return (
-    <div className={cn(GRID, "py-[5px]")}>
-      <div className="text-ink-2 min-w-0 pl-3 text-[13px] sm:pl-8 sm:text-[14px]">
-        {row.label}
-        {row.note && <span className="text-muted-foreground ml-2 hidden text-[11.5px] md:inline">({row.note})</span>}
-      </div>
-      <div
-        className={cn(
-          "text-ink text-right text-[13px] tabular-nums sm:text-[14px]",
-          last && "border-ink border-b pb-1",
-        )}
-      >
-        {amt(row.paisa)}
-      </div>
-      <div />
-    </div>
-  );
-}
-
-function Empty({ text }: { text: string }) {
-  return (
-    <div className={cn(GRID, "py-[5px]")}>
-      <div className="text-muted-foreground pl-3 text-[13px] italic sm:pl-8">{text}</div>
-      <div className="border-ink text-muted-foreground border-b pb-1 text-right text-[14px] tabular-nums">{amt(0)}</div>
-      <div />
-    </div>
-  );
-}
-
-function Total({ label, paisa, line }: { label: string; paisa: number; line?: "single" | "double" }) {
-  return (
-    <div className={cn(GRID, "py-[6px]")}>
-      <div className="text-ink text-[13.5px] font-bold sm:text-[14.5px]">{label}</div>
-      <div />
-      <div
-        className={cn(
-          "text-ink text-right text-[13.5px] font-bold tabular-nums sm:text-[14.5px]",
-          line === "single" && "border-ink border-b pb-1",
-          line === "double" && "border-ink border-b-[3px] border-double pb-1",
-        )}
-      >
-        {amt(paisa)}
-      </div>
-    </div>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -221,35 +156,18 @@ export async function IncomeStatementView({
       )}
 
       {/* The statement itself */}
-      <article className="bg-surface shadow-card mx-auto w-full max-w-[860px] overflow-hidden rounded-[6px] border-[3px] border-[#1b2559]">
-        <header className="bg-[#1b2559] px-5 py-6 text-center text-white sm:py-7">
-          <p className="text-[19px] font-extrabold tracking-[0.03em] uppercase sm:text-[24px]">{actor.orgName}</p>
-          <p className="mt-1 text-[16px] font-bold sm:text-[19px]">Income Statement · {accountName}</p>
-          <p className="mt-0.5 text-[14px] font-semibold sm:text-[16px]">{when}</p>
-          <p className="mt-1 text-[12.5px] text-white/85 italic">(Amounts in Taka)</p>
-        </header>
+      <StatementPaper orgName={actor.orgName} title={`Income Statement · ${accountName}`} when={when}>
+        <Section>Income</Section>
+        <Lines rows={st.income} empty="No income" />
+        <Total label="Total income" paisa={st.totalIncome} />
 
-        <div className="px-3 pt-1 pb-7 sm:px-8">
-          <Section>Income</Section>
-          {st.income.length === 0 ? (
-            <Empty text="No income" />
-          ) : (
-            st.income.map((r, i) => <Item key={r.key} row={r} last={i === st.income.length - 1} />)
-          )}
-          <Total label="Total income" paisa={st.totalIncome} />
+        <Section>Expenses</Section>
+        <Lines rows={st.expenses} empty="No expenses" />
+        <Total label="Total expenses" paisa={st.totalExpenses} line="single" />
 
-          <Section>Expenses</Section>
-          {st.expenses.length === 0 ? (
-            <Empty text="No expenses" />
-          ) : (
-            st.expenses.map((r, i) => <Item key={r.key} row={r} last={i === st.expenses.length - 1} />)
-          )}
-          <Total label="Total expenses" paisa={st.totalExpenses} line="single" />
-
-          <div className="h-2" />
-          <Total label={st.net >= 0 ? "Net profit" : "Net loss"} paisa={st.net} line="double" />
-        </div>
-      </article>
+        <div className="h-2" />
+        <Total label={st.net >= 0 ? "Net profit" : "Net loss"} paisa={st.net} line="double" />
+      </StatementPaper>
 
       <p className="text-muted-foreground mx-auto w-full max-w-[860px] text-[12px] leading-relaxed">
         Income is what the account charged; meal income is the meals actually eaten × the meal rates. Advance, meal
