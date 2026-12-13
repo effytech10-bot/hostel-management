@@ -1,3 +1,4 @@
+import { Scale, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -244,22 +245,30 @@ async function Overview({
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <KpiTile
+          icon={TrendingUp}
           label={`Earned in ${month}`}
           value={tk(d.totals.incomePaisa)}
           note="Rent + meals eaten + service charge"
         />
         <KpiTile
+          icon={TrendingDown}
           label={`Spent in ${month}`}
           value={tk(d.totals.expensePaisa)}
           note="All expenses of the three accounts"
         />
         <KpiTile
+          icon={Scale}
           label={d.totals.profitPaisa >= 0 ? "Profit" : "Loss"}
           value={tk(Math.abs(d.totals.profitPaisa))}
           tone={d.totals.profitPaisa >= 0 ? "green" : "red"}
           note="Earned − spent"
         />
-        <KpiTile label={`Money in hand ${when}`} value={tk(d.totals.inHandPaisa)} note="Cash + bKash / Nagad + bank" />
+        <KpiTile
+          icon={Wallet}
+          label={`Money in hand ${when}`}
+          value={tk(d.totals.inHandPaisa)}
+          note="Cash + bKash / Nagad + bank"
+        />
       </div>
 
       {d.meal.ratesMissing && (
@@ -631,8 +640,8 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
   const transfers = live.filter((e) => e.kind === "transfer_out").length;
 
   return (
-    <div className="grid gap-5 xl:grid-cols-5">
-      <Card className="h-fit xl:col-span-2">
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+      <Card className="h-fit">
         <CardHeader>
           <div>
             <CardTitle>New entry</CardTitle>
@@ -652,7 +661,7 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
         </CardContent>
       </Card>
 
-      <Card className="xl:col-span-3">
+      <Card className="min-w-0">
         <CardHeader>
           <div>
             <CardTitle>Entries of {formatPeriod(period)}</CardTitle>

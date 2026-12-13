@@ -1,3 +1,4 @@
+import { BadgeCheck, ChartPie, FileCheck2, FilePlus2, Hourglass, ReceiptText, Sigma } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -112,10 +113,10 @@ async function TokenRunPanel({ actor, basePath }: { actor: SessionUser; basePath
           </Note>
         )}
         <div className="grid grid-cols-1 gap-3.5 min-[1180px]:grid-cols-4 sm:grid-cols-2">
-          <KpiTile label="New tokens" value={plan.tokens.length} />
-          <KpiTile label="Already made" value={plan.tokensAlreadyMade} />
-          <KpiTile label="This month's charges" value={formatTaka(thisMonth)} />
-          <KpiTile label="Total (with dues)" value={formatTaka(total)} />
+          <KpiTile icon={FilePlus2} label="New tokens" value={plan.tokens.length} />
+          <KpiTile icon={FileCheck2} label="Already made" value={plan.tokensAlreadyMade} />
+          <KpiTile icon={ReceiptText} label="This month's charges" value={formatTaka(thisMonth)} />
+          <KpiTile icon={Sigma} label="Total (with dues)" value={formatTaka(total)} />
         </div>
         {plan.tokens.length > 0 && (
           <details className="border-line-2 bg-surface rounded-lg border p-3">
@@ -267,10 +268,16 @@ export async function TokensPage({
 
       {rows.length > 0 && (
         <div className="mb-4 grid grid-cols-1 gap-3.5 min-[1180px]:grid-cols-4 sm:grid-cols-2">
-          <KpiTile label={`Tokens (${formatPeriod(period)})`} value={formatTaka(total)} />
-          <KpiTile label="Paid on these tokens" value={formatTaka(paid)} />
-          <KpiTile label="Still to collect" value={formatTaka(remaining)} tone={remaining > 0 ? "red" : "default"} />
+          <KpiTile icon={ReceiptText} label={`Tokens (${formatPeriod(period)})`} value={formatTaka(total)} />
+          <KpiTile icon={BadgeCheck} label="Paid on these tokens" value={formatTaka(paid)} />
           <KpiTile
+            icon={Hourglass}
+            label="Still to collect"
+            value={formatTaka(remaining)}
+            tone={remaining > 0 ? "red" : "default"}
+          />
+          <KpiTile
+            icon={ChartPie}
             label="Paid · Partly · Unpaid · Carried"
             value={`${counts.paid} · ${counts.partial} · ${counts.unpaid} · ${counts.carried}`}
           />

@@ -15,13 +15,7 @@ import { getPrintableTokens, getTokenView } from "@/server/services/tokens";
 import { TokenCard } from "./token-card";
 import { TokenStateBadge } from "./token-status";
 
-export async function StudentTokenDetailPage({
-  actor,
-  code,
-}: {
-  actor: SessionUser;
-  code: string;
-}) {
+export async function StudentTokenDetailPage({ actor, code }: { actor: SessionUser; code: string }) {
   let view;
   try {
     view = await getTokenView(actor, decodeURIComponent(code));
@@ -37,7 +31,7 @@ export async function StudentTokenDetailPage({
     <div className="flex flex-col gap-3">
       {/* Back and Action Toolbar */}
       <div className="flex items-center justify-between gap-2">
-        <Button asChild variant="ghost" size="sm" className="h-8 px-2 -ml-2 text-muted hover:text-ink gap-1">
+        <Button asChild variant="ghost" size="sm" className="text-muted hover:text-ink -ml-2 h-8 gap-1 px-2">
           <Link href="/student/account">
             <ChevronLeft className="size-4" />
             <span>Account</span>
@@ -54,10 +48,10 @@ export async function StudentTokenDetailPage({
       {/* Title & Status */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-[18px] font-bold text-ink leading-tight">
+          <h1 className="text-head text-[22px] leading-tight font-extrabold tracking-tight">
             {token.kind === "admission" ? "Admission bill" : `Bill for ${formatPeriod(token.period)}`}
           </h1>
-          <p className="text-muted text-[12px] font-mono mt-0.5">{token.code}</p>
+          <p className="text-muted mt-0.5 font-mono text-[12px]">{token.code}</p>
         </div>
         <div className="flex items-center gap-1.5">
           <TokenStateBadge state={view.state} />
@@ -76,14 +70,14 @@ export async function StudentTokenDetailPage({
       )}
 
       {/* Responsive Paper Token: seamlessly fits phone width */}
-      <div className="w-full overflow-hidden rounded-[10px] border border-line bg-surface p-2 shadow-card">
+      <div className="border-line bg-surface shadow-card w-full overflow-hidden rounded-[10px] border p-2">
         <TokenCard token={printable.tokens[0]} orgName={actor.orgName} accounts={printable.accounts} />
       </div>
 
       {view.remainingPaisa > 0 && (
-        <div className="rounded-[10px] border border-bad-line bg-bad-bg p-3.5 flex items-center justify-between text-[13.5px]">
-          <span className="font-medium text-bad">Still unpaid from this bill:</span>
-          <span className="font-bold tabular-nums text-bad text-[16px]">{formatTaka(view.remainingPaisa)}</span>
+        <div className="border-bad-line bg-bad-bg flex items-center justify-between rounded-[10px] border p-3.5 text-[13.5px]">
+          <span className="text-bad font-medium">Still unpaid from this bill:</span>
+          <span className="text-bad text-[16px] font-bold tabular-nums">{formatTaka(view.remainingPaisa)}</span>
         </div>
       )}
 
@@ -107,7 +101,7 @@ export async function StudentTokenDetailPage({
                     >
                       {p.receiptNo}
                     </Link>
-                    <p className="text-muted text-[11.5px] mt-0.5 truncate">
+                    <p className="text-muted mt-0.5 truncate text-[11.5px]">
                       {p.paidDate} · {p.accountName}
                       {p.trxId ? ` · ${p.trxId}` : ""}
                     </p>
@@ -116,13 +110,17 @@ export async function StudentTokenDetailPage({
                     <span
                       className={
                         p.voidedAt
-                          ? "tabular-nums line-through opacity-60 text-[13px]"
-                          : "tabular-nums font-bold text-ink text-[14px]"
+                          ? "text-[13px] tabular-nums line-through opacity-60"
+                          : "text-ink text-[14px] font-bold tabular-nums"
                       }
                     >
                       {formatTaka(p.amountPaisa)}
                     </span>
-                    {p.voidedAt && <Badge variant="destructive" className="ml-1.5 text-[10px]">Void</Badge>}
+                    {p.voidedAt && (
+                      <Badge variant="destructive" className="ml-1.5 text-[10px]">
+                        Void
+                      </Badge>
+                    )}
                   </div>
                 </li>
               ))}

@@ -17,8 +17,8 @@ export default async function StudentAccountPage() {
   return (
     <div className="flex flex-col gap-3">
       <div>
-        <h1 className="text-[18px] font-bold text-ink">My account</h1>
-        <p className="text-muted text-[12.5px] mt-0.5">Everything you were charged and everything you paid.</p>
+        <h1 className="text-head text-[22px] font-extrabold tracking-tight">My account</h1>
+        <p className="text-muted mt-0.5 text-[12.5px]">Everything you were charged and everything you paid.</p>
       </div>
 
       <Card>
@@ -55,7 +55,7 @@ export default async function StudentAccountPage() {
         </CardContent>
       </Card>
 
-      <p className="text-muted text-[12px] px-1">
+      <p className="text-muted px-1 text-[12px]">
         Something looks wrong? Tell the hostel office. Only the office can correct your account.
       </p>
     </div>

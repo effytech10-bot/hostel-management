@@ -1,3 +1,4 @@
+import { Coffee, Moon, Sun, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/app-shell";
 import { ActionButton } from "@/components/forms/action-button";
@@ -210,10 +211,10 @@ export async function MealReportPage({
       </form>
 
       <div className="mb-4 grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <KpiTile label="Breakfasts (½ meal)" value={totals.breakfast} />
-        <KpiTile label="Lunches" value={totals.lunch} />
-        <KpiTile label="Dinners" value={totals.dinner} />
-        <KpiTile label="Total meals" value={formatMealUnits(totals.halfUnits)} />
+        <KpiTile icon={Coffee} label="Breakfasts (½ meal)" value={totals.breakfast} />
+        <KpiTile icon={Sun} label="Lunches" value={totals.lunch} />
+        <KpiTile icon={Moon} label="Dinners" value={totals.dinner} />
+        <KpiTile icon={UtensilsCrossed} label="Total meals" value={formatMealUnits(totals.halfUnits)} />
       </div>
 
       {rows.length > 0 && (

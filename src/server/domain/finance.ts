@@ -29,7 +29,7 @@ export const FUND_LABEL: Record<Fund, string> = {
 };
 export const FUND_SHORT: Record<Fund, string> = { rent: "Rent", meal: "Meal", service: "Service" };
 /** Identity colours of the accounts in charts (checked for colour-blind separation). Text never uses them. */
-export const FUND_COLOR: Record<Fund, string> = { rent: "#3340b0", meal: "#c9581a", service: "#00918f" };
+export const FUND_COLOR: Record<Fund, string> = { rent: "#2a56a0", meal: "#b8651f", service: "#00897d" };
 
 const HEAD_FUND: Record<LedgerHead, Fund> = {
   rent: "rent",

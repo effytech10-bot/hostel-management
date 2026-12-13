@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import { Hind_Siliguri, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Hind_Siliguri, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const plexSans = IBM_Plex_Sans({
+const uiSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-plex-sans",
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-ui",
   display: "swap",
 });
 
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${plexSans.variable} ${bangla.variable} ${plexMono.variable} font-sans antialiased`}>
+      <body className={`${uiSans.variable} ${bangla.variable} ${plexMono.variable} font-sans antialiased`}>
         {children}
       </body>
     </html>

@@ -41,7 +41,7 @@ export default async function StudentProfilePage() {
 
   return (
     <div className="flex flex-col gap-3">
-      <h1 className="text-[18px] font-bold text-ink">My profile</h1>
+      <h1 className="text-head text-[22px] font-extrabold tracking-tight">My profile</h1>
       <StudentStrip me={me} />
 
       <Card>
@@ -62,7 +62,7 @@ export default async function StudentProfilePage() {
         </CardContent>
       </Card>
 
-      <p className="text-muted text-[12.5px] px-1">To correct any of this, tell the hostel office.</p>
+      <p className="text-muted px-1 text-[12.5px]">To correct any of this, tell the hostel office.</p>
 
       <div className="flex flex-col gap-2 pt-1">
         <Button asChild variant="outline" className="w-full justify-center gap-2">

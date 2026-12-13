@@ -29,12 +29,17 @@ export function StatementPaper({
   children: React.ReactNode;
 }) {
   return (
-    <article className="bg-surface shadow-card mx-auto w-full max-w-[860px] overflow-hidden rounded-[6px] border-[3px] border-[#1b2559]">
-      <header className="bg-[#1b2559] px-5 py-6 text-center text-white sm:py-7">
+    <article className="bg-surface shadow-lift mx-auto w-full max-w-[860px] overflow-hidden rounded-[14px] border-[3px] border-[#2c3e50]">
+      <header className="hero relative overflow-hidden px-5 py-6 text-center text-white sm:py-7">
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-[radial-gradient(circle,rgba(176,141,87,0.22),transparent_65%)]"
+        />
         <p className="text-[19px] font-extrabold tracking-[0.03em] uppercase sm:text-[24px]">{orgName}</p>
         <p className="mt-1 text-[16px] font-bold sm:text-[19px]">{title}</p>
         <p className="mt-0.5 text-[14px] font-semibold sm:text-[16px]">{when}</p>
         <p className="mt-1 text-[12.5px] text-white/85 italic">(Amounts in Taka)</p>
+        <span aria-hidden className="absolute inset-x-0 bottom-0 h-[3px] bg-[#b08d57]" />
       </header>
       <div className="px-3 pt-1 pb-7 sm:px-8">{children}</div>
     </article>
