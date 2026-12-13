@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { financeEntrySchema, voidFinanceEntrySchema } from "@/lib/validation/finance";
+import { financeEntrySchema, transferSchema, voidFinanceEntrySchema } from "@/lib/validation/finance";
 import { requireRole } from "@/server/auth/session";
 import type { ActionState } from "@/server/errors";
 import { formToObject, runForm } from "@/server/forms";
-import { createFinanceEntry, voidFinanceEntry, type SavedEntry } from "@/server/services/finance";
+import { createFinanceEntry, createTransfer, voidFinanceEntry, type SavedEntry } from "@/server/services/finance";
 
 export type EntryState = ActionState & { saved?: SavedEntry };
 
@@ -27,4 +27,13 @@ export async function voidFinanceEntryAction(_prev: ActionState, formData: FormD
   revalidatePath("/admin/finance");
   revalidatePath("/admin/expenses");
   return { ok: true, message: "Cancelled. The money is back in the account." };
+}
+
+export async function createTransferAction(_prev: EntryState, formData: FormData): Promise<EntryState> {
+  const actor = await requireRole("admin");
+  const { state, value } = await runForm(transferSchema, formToObject(formData), (d) => createTransfer(actor, d));
+  if (!value) return state;
+  revalidatePath("/admin/finance");
+  revalidatePath("/admin/expenses");
+  return { ok: true, saved: value, message: `Transfer saved. Voucher ${value.voucherNo}.` };
 }

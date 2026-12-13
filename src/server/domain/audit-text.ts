@@ -402,6 +402,29 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
         ]),
       };
     }
+    case "finance.transfer": {
+      const charge = Number(a.chargePaisa ?? 0);
+      return {
+        ...base,
+        icon: "account",
+        tone: "info",
+        sentence: [
+          { b: taka(a.sentPaisa) },
+          " টাকা সরানো হয়েছে: ",
+          { b: str(a.from) },
+          " থেকে ",
+          { b: str(a.to) },
+          charge > 0 ? `-এ। পৌঁছেছে ${taka(a.receivedPaisa)}, বাকিটা খরচ (চার্জ)।` : "-এ।",
+        ],
+        facts: compact([
+          { label: "ভাউচার", value: str(a.voucherNo) },
+          charge > 0 && { label: "চার্জ", value: `${taka(a.chargePaisa)} · ${str(a.chargeTitle)}` },
+          charge > 0 && { label: "চার্জ কোন account দিলো", value: FUND[str(a.chargeFund)] ?? str(a.chargeFund) },
+          a.entryDate && { label: "তারিখ", value: bnDate(a.entryDate) },
+          str(a.note) && { label: "নোট", value: str(a.note) },
+        ]),
+      };
+    }
     case "finance.void":
       return {
         ...base,
@@ -416,7 +439,9 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
         facts: compact([
           { label: "বাতিলের কারণ", value: str(a.reason) || "—" },
           { label: "ভাউচার", value: str(b.voucherNo) },
-          { label: "কোন account", value: FUND[str(b.fund)] ?? str(b.fund) },
+          b.fund
+            ? { label: "কোন account", value: FUND[str(b.fund)] ?? str(b.fund) }
+            : { label: "ধরন", value: "ট্রান্সফার" },
           b.entryDate && { label: "তারিখ", value: bnDate(b.entryDate) },
         ]),
       };

@@ -332,7 +332,11 @@ export async function incomeStatementWorkbook(actor: SessionUser, period: Period
         ? (e.category ?? "Expense")
         : e.kind === "owner_withdraw"
           ? "Owner took out"
-          : "Owner put in";
+          : e.kind === "owner_deposit"
+            ? "Owner put in"
+            : e.kind === "transfer_out"
+              ? "Transfer out"
+              : "Transfer in";
     const r = ex.addRow([
       e.entryDate,
       e.voucherNo,
@@ -345,7 +349,7 @@ export async function incomeStatementWorkbook(actor: SessionUser, period: Period
       e.voidedAt ? `Cancelled: ${e.voidReason ?? ""}` : "Counted",
     ]);
     money(r, [8]);
-    r.getCell(3).fill = fill(TINT[e.fund]);
+    if (e.fund) r.getCell(3).fill = fill(TINT[e.fund]);
     if (e.voidedAt) r.eachCell((c) => (c.font = { strike: true, color: { argb: argb(C.muted) } }));
   }
   ex.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };

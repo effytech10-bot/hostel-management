@@ -25,6 +25,7 @@ import {
 } from "./income-statement-view";
 import {
   getCashbook,
+  getWalletCashbook,
   getFinanceOverview,
   listExpenseCategories,
   listFinanceEntries,
@@ -36,6 +37,7 @@ import { BalanceSheetView } from "./balance-sheet-view";
 import { MoneyFlow } from "./money-flow";
 
 const BASE = "/admin/finance";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TABS = [
   { key: "overview", label: "Overview" },
   { key: "cashbook", label: "Cash book" },
@@ -113,10 +115,23 @@ export async function FinancePage({
     monthParam && isValidPeriod(monthParam) && monthParam <= currentPeriod() ? monthParam : currentPeriod();
   const fund = (FUNDS.find((f) => f === one(searchParams.fund)) ?? "meal") as Fund;
   const statement = parseStatementParams({ acct: one(searchParams.acct), scope: one(searchParams.scope) });
-  const href = (p: { tab?: Tab; month?: Period; fund?: Fund; acct?: StatementAccount; scope?: StatementScope }) => {
+  const walletParam = one(searchParams.wallet);
+  const wallet = walletParam && UUID_RE.test(walletParam) ? walletParam : undefined;
+  const href = (p: {
+    tab?: Tab;
+    month?: Period;
+    fund?: Fund;
+    wallet?: string;
+    acct?: StatementAccount;
+    scope?: StatementScope;
+  }) => {
     const t = p.tab ?? tab;
     const q = new URLSearchParams({ tab: t, month: p.month ?? period });
-    if (t === "cashbook") q.set("fund", p.fund ?? fund);
+    if (t === "cashbook") {
+      if (p.wallet) q.set("wallet", p.wallet);
+      else if (p.fund || !wallet) q.set("fund", p.fund ?? fund);
+      else q.set("wallet", wallet);
+    }
     if (t === "income") {
       q.set("acct", p.acct ?? statement.account);
       q.set("scope", p.scope ?? statement.scope);
@@ -135,7 +150,12 @@ export async function FinancePage({
         </Button>
         <form method="get" className="flex items-center gap-2">
           <input type="hidden" name="tab" value={tab} />
-          {tab === "cashbook" && <input type="hidden" name="fund" value={fund} />}
+          {tab === "cashbook" &&
+            (wallet ? (
+              <input type="hidden" name="wallet" value={wallet} />
+            ) : (
+              <input type="hidden" name="fund" value={fund} />
+            ))}
           {tab === "income" && (
             <>
               <input type="hidden" name="acct" value={statement.account} />
@@ -167,7 +187,7 @@ export async function FinancePage({
       />
 
       {tab === "overview" && <Overview actor={actor} period={period} href={href} />}
-      {tab === "cashbook" && <Cashbook actor={actor} period={period} fund={fund} href={href} />}
+      {tab === "cashbook" && <Cashbook actor={actor} period={period} fund={fund} wallet={wallet} href={href} />}
       {tab === "income" && (
         <IncomeStatementView
           actor={actor}
@@ -193,7 +213,7 @@ async function Overview({
 }: {
   actor: SessionUser;
   period: Period;
-  href: (p: { tab?: Tab; fund?: Fund }) => string;
+  href: (p: { tab?: Tab; fund?: Fund; wallet?: string }) => string;
 }) {
   const d = await getFinanceOverview(actor, period);
   const month = formatPeriod(period);
@@ -286,7 +306,8 @@ async function Overview({
           <div>
             <CardTitle>Where the money is kept</CardTitle>
             <CardDescription>
-              The same money as the three accounts, counted by cash box, mobile banking and bank.
+              The same money as the three accounts, counted by cash box, mobile banking and bank. Click one to see its
+              cash book (transfers included).
             </CardDescription>
           </div>
         </CardHeader>
@@ -305,7 +326,12 @@ async function Overview({
               {d.wallets.map((w) => (
                 <TableRow key={w.id}>
                   <TableCell>
-                    <span className="font-medium">{w.name}</span>
+                    <Link
+                      href={href({ tab: "cashbook", wallet: w.id })}
+                      className="text-brand font-medium hover:underline"
+                    >
+                      {w.name}
+                    </Link>
                     <span className="text-muted-foreground ml-1.5 text-xs">{METHOD_LABEL[w.method]}</span>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{tk(w.openingPaisa)}</TableCell>
@@ -501,6 +527,8 @@ const KIND_BADGE = {
   expense: { label: "Expense", variant: "secondary" },
   owner_withdraw: { label: "Owner took", variant: "warn" },
   owner_deposit: { label: "Owner put in", variant: "info" },
+  transfer_out: { label: "Transfer", variant: "info" },
+  transfer_in: { label: "Transfer", variant: "info" },
 } as const;
 
 /** Expenses & owner money: its own page in the menu (admin). */
@@ -557,6 +585,15 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
   ]);
   const live = entries.filter((e) => !e.voidedAt);
   const spent = live.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amountPaisa, 0);
+  // A transfer shows as one row (its "out" side), with where it arrived.
+  const arrivedIn = new Map(
+    entries.filter((e) => e.kind === "transfer_in" && e.transferId).map((e) => [e.transferId!, e.accountName]),
+  );
+  const outVoucher = new Map(
+    entries.filter((e) => e.kind === "transfer_out" && e.transferId).map((e) => [e.transferId!, e.voucherNo]),
+  );
+  const shown = entries.filter((e) => e.kind !== "transfer_in");
+  const transfers = live.filter((e) => e.kind === "transfer_out").length;
 
   return (
     <div className="grid gap-5 xl:grid-cols-5">
@@ -585,12 +622,14 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
           <div>
             <CardTitle>Entries of {formatPeriod(period)}</CardTitle>
             <CardDescription>
-              {live.length} entries · expenses {tk(spent)}. A wrong entry is cancelled, never deleted.
+              {live.filter((e) => e.kind !== "transfer_in").length} entries · expenses {tk(spent)}
+              {transfers > 0 ? ` · ${transfers} transfer${transfers > 1 ? "s" : ""}` : ""}. A wrong entry is cancelled,
+              never deleted.
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent>
-          {entries.length === 0 ? (
+          {shown.length === 0 ? (
             <p className="text-muted-foreground py-4 text-sm">Nothing typed for this month yet.</p>
           ) : (
             <Table>
@@ -605,7 +644,7 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {entries.map((e) => (
+                {shown.map((e) => (
                   <TableRow key={e.id} className={e.voidedAt ? "opacity-60" : undefined}>
                     <TableCell className="tabular-nums">
                       {formatDate(e.entryDate)}
@@ -623,6 +662,9 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                       <span className="text-muted-foreground block text-xs">
                         {[
                           e.category,
+                          e.kind === "expense" &&
+                            e.transferId &&
+                            `charge of transfer ${outVoucher.get(e.transferId) ?? ""}`,
                           e.buildingCode && `Building ${e.buildingCode}`,
                           e.note,
                           e.byName && `by ${e.byName}`,
@@ -633,18 +675,37 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className="inline-flex items-center gap-1.5">
-                        <FundDot fund={e.fund} />
-                        {FUND_SHORT[e.fund]}
-                      </span>
+                      {e.fund ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <FundDot fund={e.fund} />
+                          {FUND_SHORT[e.fund]}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
-                    <TableCell>{e.accountName}</TableCell>
+                    <TableCell className="whitespace-normal">
+                      {e.kind === "transfer_out" ? (
+                        <>
+                          {e.accountName} → {arrivedIn.get(e.transferId ?? "") ?? "?"}
+                        </>
+                      ) : (
+                        e.accountName
+                      )}
+                    </TableCell>
                     <TableCell
                       className={cn("text-right font-semibold tabular-nums", e.voidedAt && "font-normal line-through")}
                     >
                       {tk(e.amountPaisa)}
                     </TableCell>
-                    <TableCell className="text-right">{!e.voidedAt && <VoidEntry entryId={e.id} />}</TableCell>
+                    <TableCell className="text-right">
+                      {!e.voidedAt &&
+                        (e.kind === "expense" && e.transferId ? (
+                          <span className="text-muted-foreground text-[11.5px]">cancel with the transfer</span>
+                        ) : (
+                          <VoidEntry entryId={e.id} transfer={e.kind === "transfer_out"} />
+                        ))}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -664,14 +725,18 @@ async function Cashbook({
   actor,
   period,
   fund,
+  wallet,
   href,
 }: {
   actor: SessionUser;
   period: Period;
   fund: Fund;
-  href: (p: { fund?: Fund }) => string;
+  wallet?: string;
+  href: (p: { fund?: Fund; wallet?: string }) => string;
 }) {
-  const book = await getCashbook(actor, fund, period);
+  const wallets = await listPaymentAccounts(actor);
+  const walletBook = wallet ? await getWalletCashbook(actor, wallet, period) : null;
+  const book = walletBook ?? (await getCashbook(actor, fund, period));
   // Running balance after each line, oldest first.
   const balances: number[] = [];
   book.rows.reduce((bal, r) => {
@@ -686,14 +751,53 @@ async function Cashbook({
       <CardHeader>
         <div>
           <CardTitle className="flex items-center gap-2">
-            <FundDot fund={fund} />
-            {FUND_LABEL[fund]} · {formatPeriod(period)}
+            {walletBook ? (
+              <>
+                {walletBook.wallet.name}
+                <span className="text-muted-foreground text-[13px] font-medium">
+                  {METHOD_LABEL[walletBook.wallet.method]}
+                </span>
+              </>
+            ) : (
+              <>
+                <FundDot fund={fund} />
+                {FUND_LABEL[fund]}
+              </>
+            )}{" "}
+            · {formatPeriod(period)}
           </CardTitle>
-          <CardDescription>Every taka that went into or out of this account, day by day.</CardDescription>
+          <CardDescription>
+            {walletBook
+              ? "Every taka that came into or went out of this cash box / mobile banking / bank, transfers included."
+              : "Every taka that went into or out of this account, day by day."}
+          </CardDescription>
         </div>
-        <TabsNav
-          items={FUNDS.map((f) => ({ key: f, label: FUND_SHORT[f], href: href({ fund: f }), active: f === fund }))}
-        />
+        <div className="flex flex-col items-end gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-muted-foreground text-[11.5px] font-semibold uppercase">Account</span>
+            <TabsNav
+              items={FUNDS.map((f) => ({
+                key: f,
+                label: FUND_SHORT[f],
+                href: href({ fund: f }),
+                active: !walletBook && f === fund,
+              }))}
+            />
+          </div>
+          {wallets.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-muted-foreground text-[11.5px] font-semibold uppercase">Kept in</span>
+              <TabsNav
+                items={wallets.map((w) => ({
+                  key: w.id,
+                  label: w.name,
+                  href: href({ wallet: w.id }),
+                  active: walletBook?.wallet.id === w.id,
+                }))}
+              />
+            </div>
+          )}
+        </div>
       </CardHeader>
       <CardContent>
         <Table>
@@ -738,7 +842,7 @@ async function Cashbook({
             {book.rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={6} className="text-muted-foreground py-5 text-center">
-                  No money moved in this account this month.
+                  No money moved here this month.
                 </TableCell>
               </TableRow>
             )}
