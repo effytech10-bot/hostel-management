@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,6 @@ import { MoneyFlow } from "./money-flow";
 const BASE = "/admin/finance";
 const TABS = [
   { key: "overview", label: "Overview" },
-  { key: "expenses", label: "Expenses & owner money" },
   { key: "cashbook", label: "Cash book" },
   { key: "income", label: "Income statement" },
   { key: "statements", label: "Balance sheet" },
@@ -101,7 +101,13 @@ export async function FinancePage({
   actor: SessionUser;
   searchParams: Record<string, string | string[] | undefined>;
 }) {
+  // Expenses & owner money moved to its own page in the menu; old links still work.
+  if (one(searchParams.tab) === "expenses") {
+    const m = one(searchParams.month);
+    redirect(`/admin/expenses${m ? `?month=${encodeURIComponent(m)}` : ""}`);
+  }
   const tab = (TABS.find((t) => t.key === one(searchParams.tab))?.key ?? "overview") as Tab;
+
   const monthParam = one(searchParams.month);
   const period =
     monthParam && isValidPeriod(monthParam) && monthParam <= currentPeriod() ? monthParam : currentPeriod();
@@ -161,7 +167,6 @@ export async function FinancePage({
       />
 
       {tab === "overview" && <Overview actor={actor} period={period} href={href} />}
-      {tab === "expenses" && <Expenses actor={actor} period={period} />}
       {tab === "cashbook" && <Cashbook actor={actor} period={period} fund={fund} href={href} />}
       {tab === "income" && (
         <IncomeStatementView
@@ -497,6 +502,51 @@ const KIND_BADGE = {
   owner_withdraw: { label: "Owner took", variant: "warn" },
   owner_deposit: { label: "Owner put in", variant: "info" },
 } as const;
+
+/** Expenses & owner money: its own page in the menu (admin). */
+export async function ExpensesPage({
+  actor,
+  searchParams,
+}: {
+  actor: SessionUser;
+  searchParams: Record<string, string | string[] | undefined>;
+}) {
+  const monthParam = one(searchParams.month);
+  const period =
+    monthParam && isValidPeriod(monthParam) && monthParam <= currentPeriod() ? monthParam : currentPeriod();
+  const href = (p: Period) => `/admin/expenses?month=${p}`;
+  return (
+    <>
+      <PageHeader
+        title="Expenses & owner money"
+        description="Type every expense, and money the owner puts in or takes out. Each entry belongs to one of the three accounts."
+      >
+        <Button asChild variant="outline" size="sm">
+          <Link href={href(addMonths(period, -1))}>← {formatPeriod(addMonths(period, -1))}</Link>
+        </Button>
+        <form method="get" className="flex items-center gap-2">
+          <Input
+            type="month"
+            name="month"
+            defaultValue={period}
+            max={currentPeriod()}
+            aria-label="Month"
+            className="h-9 w-auto text-[13.5px]"
+          />
+          <Button type="submit" variant="outline" size="sm" className="h-9">
+            Open
+          </Button>
+        </form>
+        {period < currentPeriod() && (
+          <Button asChild variant="outline" size="sm">
+            <Link href={href(addMonths(period, 1))}>{formatPeriod(addMonths(period, 1))} →</Link>
+          </Button>
+        )}
+      </PageHeader>
+      <Expenses actor={actor} period={period} />
+    </>
+  );
+}
 
 async function Expenses({ actor, period }: { actor: SessionUser; period: Period }) {
   const [entries, categories, accounts, buildings] = await Promise.all([

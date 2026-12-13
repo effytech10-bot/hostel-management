@@ -115,7 +115,7 @@ The hostel keeps its money in **three accounts**: **Rent & advance**, **Meal**, 
   is what the student handed over and never changes when the cashier edits a part: lowering one account moves the
   difference to the accounts after it in the order (up to their dues), then to Meal. Which account got the money follows from the ledger head it was credited to
   (`src/server/domain/finance.ts`: rent/advance/credit → Rent, meal → Meal, service charge/other → Service).
-- **Money out** is typed by the admin (Finance → Expenses & owner money): title, category (pick or type a new
+- **Money out** is typed by the admin (menu → Expenses): title, category (pick or type a new
   one), amount, which account, paid from (cash / bKash / bank), building (optional), note. "Owner took money" and
   "Owner put money in" change the balance but not the profit. A wrong entry is cancelled (an opposite row is
   added, table `finance_entries`), never deleted.
