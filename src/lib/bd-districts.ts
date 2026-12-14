@@ -1,0 +1,111 @@
+/** The 64 districts of Bangladesh (current official English spellings), A–Z. */
+export const BD_DISTRICTS = [
+  "Bagerhat",
+  "Bandarban",
+  "Barguna",
+  "Barishal",
+  "Bhola",
+  "Bogura",
+  "Brahmanbaria",
+  "Chandpur",
+  "Chapai Nawabganj",
+  "Chattogram",
+  "Chuadanga",
+  "Cox's Bazar",
+  "Cumilla",
+  "Dhaka",
+  "Dinajpur",
+  "Faridpur",
+  "Feni",
+  "Gaibandha",
+  "Gazipur",
+  "Gopalganj",
+  "Habiganj",
+  "Jamalpur",
+  "Jashore",
+  "Jhalokathi",
+  "Jhenaidah",
+  "Joypurhat",
+  "Khagrachhari",
+  "Khulna",
+  "Kishoreganj",
+  "Kurigram",
+  "Kushtia",
+  "Lakshmipur",
+  "Lalmonirhat",
+  "Madaripur",
+  "Magura",
+  "Manikganj",
+  "Meherpur",
+  "Moulvibazar",
+  "Munshiganj",
+  "Mymensingh",
+  "Naogaon",
+  "Narail",
+  "Narayanganj",
+  "Narsingdi",
+  "Natore",
+  "Netrokona",
+  "Nilphamari",
+  "Noakhali",
+  "Pabna",
+  "Panchagarh",
+  "Patuakhali",
+  "Pirojpur",
+  "Rajbari",
+  "Rajshahi",
+  "Rangamati",
+  "Rangpur",
+  "Satkhira",
+  "Shariatpur",
+  "Sherpur",
+  "Sirajganj",
+  "Sunamganj",
+  "Sylhet",
+  "Tangail",
+  "Thakurgaon",
+] as const;
+
+export type BdDistrict = (typeof BD_DISTRICTS)[number];
+
+const key = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
+
+/** Older or common spellings people still type. */
+const ALIASES: Record<string, BdDistrict> = {
+  barisal: "Barishal",
+  bogra: "Bogura",
+  chittagong: "Chattogram",
+  ctg: "Chattogram",
+  comilla: "Cumilla",
+  jessore: "Jashore",
+  jhalakati: "Jhalokathi",
+  jhalokati: "Jhalokathi",
+  chapainawabganj: "Chapai Nawabganj",
+  nawabganj: "Chapai Nawabganj",
+  coxsbazar: "Cox's Bazar",
+  coxbazar: "Cox's Bazar",
+  laxmipur: "Lakshmipur",
+  lakshmipur: "Lakshmipur",
+  maulvibazar: "Moulvibazar",
+  moulvibazar: "Moulvibazar",
+  netrakona: "Netrokona",
+  narshingdi: "Narsingdi",
+  khagrachari: "Khagrachhari",
+  brahmanbaria: "Brahmanbaria",
+  bbaria: "Brahmanbaria",
+  kishorganj: "Kishoreganj",
+  gaibanda: "Gaibandha",
+  thakurgaon: "Thakurgaon",
+  panchagar: "Panchagarh",
+  jaipurhat: "Joypurhat",
+};
+
+const BY_KEY = new Map<string, BdDistrict>(BD_DISTRICTS.map((d) => [key(d), d]));
+
+/** "comilla", "Cumilla " → "Cumilla"; unknown text → null. */
+export function normalizeDistrict(text: string | null | undefined): BdDistrict | null {
+  if (!text) return null;
+  const k = key(text);
+  if (!k) return null;
+  return BY_KEY.get(k) ?? ALIASES[k] ?? null;
+}

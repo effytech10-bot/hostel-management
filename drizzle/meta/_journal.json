@@ -113,6 +113,13 @@
       "when": 1797227309145,
       "tag": "0015_stakeholders",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797245469158,
+      "tag": "0016_student_details",
+      "breakpoints": true
     }
   ]
 }

@@ -49,6 +49,14 @@ export const students = pgTable(
     classYear: text("class_year"),
     group: text("group_name"),
     roll: text("roll"),
+    university: text("university"),
+    /** The HSC exam year the student belongs to, e.g. "2027". Not the hostel batch (session) below. */
+    hscBatch: text("hsc_batch"),
+    /** One of the 64 districts (see `src/lib/bd-districts.ts`). */
+    homeDistrict: text("home_district"),
+    upazila: text("upazila"),
+    facebookUrl: text("facebook_url"),
+    whatsapp: text("whatsapp"),
     batchId: uuid("batch_id").references(() => batches.id, { onDelete: "restrict" }),
     buildingId: uuid("building_id").references(() => buildings.id, { onDelete: "restrict" }),
     status: studentStatus("status").notNull().default("active"),
@@ -64,6 +72,7 @@ export const students = pgTable(
     index("students_building_idx").on(t.buildingId),
     index("students_batch_idx").on(t.batchId),
     index("students_phone_idx").on(t.orgId, t.phone),
+    index("students_org_district_idx").on(t.orgId, t.homeDistrict),
   ],
 ).enableRLS();
 

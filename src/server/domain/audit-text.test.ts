@@ -80,6 +80,17 @@ describe("audit sentences", () => {
       L,
     );
     expect(v.changes).toEqual([{ label: "নাম", from: "Abir", to: "Abir Hasan" }]);
+    const home = describeAudit(
+      row(
+        "student.update",
+        "student",
+        S1,
+        { homeDistrict: null, hscBatch: "2026", whatsapp: null },
+        { homeDistrict: "Cumilla", hscBatch: "2027", whatsapp: "01711223344" },
+      ),
+      L,
+    );
+    expect(home.changes.map((c) => c.label)).toEqual(["এইচএসসি ব্যাচ", "নিজ জেলা", "হোয়াটসঅ্যাপ"]);
   });
 
   it("monthly token run by the system", () => {

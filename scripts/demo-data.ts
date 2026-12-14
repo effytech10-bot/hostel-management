@@ -7,6 +7,7 @@
  *   npx tsx --conditions=react-server scripts/demo-data.ts --phase run --from 2026-08-01 --to 2026-08-15
  *   (repeat "run" with later windows; each window takes the events with dates inside it)
  *   npx tsx ... scripts/demo-data.ts --phase stakeholders
+ *   npx tsx ... scripts/demo-data.ts --phase details   (profile details: home, school, HSC batch, links)
  *   (adds the stakeholders to a demo built before they existed: old owner money becomes stakeholder money)
  *
  * Only ever touches the demo org. Never run it against anything else.
@@ -660,6 +661,85 @@ const STAKEHOLDER_MOVES: {
   { date: "2026-12-12", who: "Nayan", kind: "stakeholder_withdraw", amount: 10000, acc: "cash", note: "" },
 ];
 
+// Profile details (home, school, HSC batch, university, Facebook, WhatsApp), the same on every run.
+const UPAZILA: Record<string, string> = {
+  Cumilla: "Debidwar",
+  Noakhali: "Begumganj",
+  Barishal: "Bakerganj",
+  Chandpur: "Hajiganj",
+  Sylhet: "Beanibazar",
+  Mymensingh: "Trishal",
+  Kishoreganj: "Bhairab",
+  Tangail: "Mirzapur",
+  Bhola: "Char Fasson",
+  Feni: "Chhagalnaiya",
+  Rangpur: "Mithapukur",
+  Dinajpur: "Birampur",
+  Khulna: "Dumuria",
+  Jashore: "Jhikargacha",
+  Gopalganj: "Tungipara",
+  Narsingdi: "Raipura",
+  Manikganj: "Singair",
+  Lakshmipur: "Ramganj",
+  Pabna: "Ishwardi",
+  Bogura: "Sherpur",
+  Faridpur: "Bhanga",
+  Brahmanbaria: "Sarail",
+  Sirajganj: "Shahjadpur",
+  Natore: "Singra",
+  Jamalpur: "Sarishabari",
+  Sherpur: "Nalitabari",
+  Satkhira: "Kalaroa",
+  Rajbari: "Pangsha",
+  Patuakhali: "Kalapara",
+  Moulvibazar: "Sreemangal",
+};
+const HSC_BATCH: Record<string, string> = {
+  "HSC 1st year": "2028",
+  "HSC 2nd year": "2027",
+  "Honours 1st year": "2025",
+  "Degree 1st year": "2025",
+  "Honours 2nd year": "2024",
+  "Honours 3rd year": "2023",
+};
+const SEVEN_COLLEGES = [
+  "Dhaka College",
+  "Eden Mohila College",
+  "Govt. Titumir College",
+  "Kabi Nazrul Govt. College",
+  "Govt. Bangla College",
+];
+
+function demoDetails(s: Student) {
+  const n = STUDENTS.indexOf(s);
+  const honours = !s.classYear.startsWith("HSC");
+  return {
+    homeDistrict: s.district,
+    upazila: UPAZILA[s.district] ?? "Sadar",
+    school: n % 2 === 0 ? `${s.district} Zilla School` : `${s.district} Govt. High School`,
+    hscBatch: HSC_BATCH[s.classYear] ?? null,
+    university: honours ? (SEVEN_COLLEGES.includes(s.college) ? "University of Dhaka" : "National University") : null,
+    facebookUrl: `https://facebook.com/${s.name.toLowerCase().replace(/[^a-z]+/g, ".")}.${100 + n}`,
+    whatsapp: n % 3 === 2 ? null : s.phone,
+  };
+}
+
+/** Fill the profile details of demo students admitted before these fields existed. */
+async function detailsPhase(sql: Sql, orgId: string) {
+  let n = 0;
+  for (const s of STUDENTS) {
+    const d = demoDetails(s);
+    const r = await sql`
+      update students st set
+        home_district = ${d.homeDistrict}, upazila = ${d.upazila}, school = ${d.school}, hsc_batch = ${d.hscBatch},
+        university = ${d.university}, facebook_url = ${d.facebookUrl}, whatsapp = ${d.whatsapp}, updated_at = now()
+      from memberships m
+      where m.id = st.membership_id and st.org_id = ${orgId} and m.org_id = ${orgId} and m.phone = ${s.phone}`;
+    n += r.count;
+  }
+  console.log(`Profile details filled for ${n} demo student(s).`);
+}
+
 // ---------------------------------------------------------------------------
 // Runtime
 // ---------------------------------------------------------------------------
@@ -692,6 +772,8 @@ async function main() {
       await run(sql, orgId, org.name, values.from ?? START, values.to ?? TODAY);
     } else if (values.phase === "stakeholders") {
       await stakeholdersPhase(sql, orgId, org.name);
+    } else if (values.phase === "details") {
+      await detailsPhase(sql, orgId);
     } else if (values.phase === "summary") {
       await summary(sql, orgId);
       if (values.to) {
@@ -715,7 +797,7 @@ async function main() {
         );
       }
     } else {
-      throw new Error("--phase wipe | setup | run | stakeholders | summary");
+      throw new Error("--phase wipe | setup | run | stakeholders | details | summary");
     }
   } finally {
     await sql.end();
@@ -1043,6 +1125,7 @@ function buildEvents(): Ev[] {
         classYear: s.classYear,
         group: s.group,
         roll: String(between(100000, 999999)),
+        ...Object.fromEntries(Object.entries(demoDetails(s)).filter(([, v]) => v !== null)),
         batchName: s.admitted < "2026-09-01" ? "Session 2026-27" : "Session 2026-27 (late)",
         seatId: seat[0].id,
         rent: String(s.rent),

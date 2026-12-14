@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type {
   AdmissionInput,
   StudentPasswordInput,
@@ -108,8 +108,51 @@ export type StudentFilters = {
   buildingId?: string;
   status?: StudentStatus | "all";
   batchId?: string;
+  /** Exact matches on the profile (values come from `listStudentFacets`). */
+  school?: string;
+  college?: string;
+  university?: string;
+  hscBatch?: string;
+  homeDistrict?: string;
+  upazila?: string;
   page?: number;
 };
+
+/** The profile fields the student list can be filtered by. */
+export const STUDENT_FACETS = ["school", "college", "university", "hscBatch", "homeDistrict", "upazila"] as const;
+export type StudentFacet = (typeof STUDENT_FACETS)[number];
+
+/**
+ * The values in use for each filterable profile field (of the students this user can see), A–Z, plus which
+ * upazilas belong to which district. Also used as suggestions in the admission and edit forms.
+ */
+export async function listStudentFacets(actor: SessionUser) {
+  assertStaff(actor);
+  const allowed = await accessibleBuildingIds(actor);
+  const where: SQL[] = [eq(students.orgId, actor.orgId)];
+  if (allowed) where.push(allowed.length ? inArray(students.buildingId, allowed) : sql`false`);
+  const rows = await db()
+    .selectDistinct({
+      school: students.school,
+      college: students.college,
+      university: students.university,
+      hscBatch: students.hscBatch,
+      homeDistrict: students.homeDistrict,
+      upazila: students.upazila,
+    })
+    .from(students)
+    .where(and(...where));
+  const values = (k: StudentFacet) =>
+    [...new Set(rows.map((r) => r[k]).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b));
+  const facets = Object.fromEntries(STUDENT_FACETS.map((k) => [k, values(k)])) as Record<StudentFacet, string[]>;
+  const upazilaDistrict = [
+    ...new Map(
+      rows.filter((r) => r.upazila && r.homeDistrict).map((r) => [`${r.homeDistrict}|${r.upazila}`, r]),
+    ).values(),
+  ].map((r) => ({ district: r.homeDistrict!, upazila: r.upazila! }));
+  return { ...facets, upazilaDistrict };
+}
+export type StudentFacets = Awaited<ReturnType<typeof listStudentFacets>>;
 
 export type StudentListRow = {
   id: string;
@@ -118,6 +161,10 @@ export type StudentListRow = {
   phone: string;
   status: StudentStatus;
   batchName: string | null;
+  college: string | null;
+  hscBatch: string | null;
+  homeDistrict: string | null;
+  upazila: string | null;
   buildingCode: string | null;
   roomNumber: string | null;
   seatLabel: string | null;
@@ -139,6 +186,10 @@ export async function listStudents(
   if (allowed) where.push(inArray(students.buildingId, allowed));
   if (filters.buildingId) where.push(eq(students.buildingId, filters.buildingId));
   if (filters.batchId) where.push(eq(students.batchId, filters.batchId));
+  for (const k of STUDENT_FACETS) {
+    const v = filters[k]?.trim();
+    if (v) where.push(eq(students[k], v));
+  }
 
   const q = filters.q?.trim();
   if (q) {
@@ -182,6 +233,10 @@ export async function listStudents(
       phone: r.students.phone,
       status: r.students.status,
       batchName: r.batches?.name ?? null,
+      college: r.students.college,
+      hscBatch: r.students.hscBatch,
+      homeDistrict: r.students.homeDistrict,
+      upazila: r.students.upazila,
       buildingCode: r.buildings?.code ?? null,
       roomNumber: r.rooms?.number ?? null,
       seatLabel: r.seats?.label ?? null,
@@ -391,6 +446,12 @@ export async function admitStudent(
           classYear: input.classYear,
           group: input.group,
           roll: input.roll,
+          university: input.university,
+          hscBatch: input.hscBatch,
+          homeDistrict: input.homeDistrict,
+          upazila: input.upazila,
+          facebookUrl: input.facebookUrl,
+          whatsapp: input.whatsapp,
           batchId,
           buildingId: seat.buildingId,
           admissionDate: input.admissionDate,
@@ -497,6 +558,12 @@ export async function updateStudentProfile(
         classYear: input.classYear,
         group: input.group,
         roll: input.roll,
+        university: input.university,
+        hscBatch: input.hscBatch,
+        homeDistrict: input.homeDistrict,
+        upazila: input.upazila,
+        facebookUrl: input.facebookUrl,
+        whatsapp: input.whatsapp,
         batchId,
         notes: input.notes,
       })

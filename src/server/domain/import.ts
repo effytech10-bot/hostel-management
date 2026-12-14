@@ -2,9 +2,11 @@
  * Student import from Excel: column definitions and row cleaning. Pure functions, no database.
  * The database checks (existing buildings, seats, phones) happen in services/student-import.ts.
  */
+import { normalizeDistrict } from "@/lib/bd-districts";
 import { isValidDate, type DateString } from "@/lib/dates";
 import { tryParseTaka, type Paisa } from "@/lib/money";
 import { normalizeBdPhone } from "@/lib/phone";
+import { normalizeFacebookUrl, normalizeWhatsapp } from "@/lib/social";
 
 export const IMPORT_COLUMNS = [
   {
@@ -65,6 +67,18 @@ export const IMPORT_COLUMNS = [
   { key: "roll", header: "Roll", required: false, aliases: [], help: "" },
   { key: "batch", header: "Batch", required: false, aliases: ["session"], help: "e.g. 2026" },
   { key: "address", header: "Permanent address", required: false, aliases: ["address"], help: "" },
+  { key: "university", header: "University", required: false, aliases: ["varsity"], help: "" },
+  { key: "hscBatch", header: "HSC batch", required: false, aliases: ["hsc", "hsc year"], help: "e.g. 2027" },
+  {
+    key: "district",
+    header: "Home district",
+    required: false,
+    aliases: ["district", "zilla", "zila", "home district"],
+    help: "One of the 64 districts, e.g. Cumilla",
+  },
+  { key: "upazila", header: "Upazila", required: false, aliases: ["upazilla", "thana"], help: "" },
+  { key: "facebook", header: "Facebook", required: false, aliases: ["fb", "facebook link"], help: "Profile link" },
+  { key: "whatsapp", header: "WhatsApp", required: false, aliases: ["whatsapp number", "whats app"], help: "" },
   {
     key: "rentDue",
     header: "Rent due",
@@ -159,6 +173,12 @@ export type CleanImportRow = {
   roll: string | null;
   batch: string | null;
   address: string | null;
+  university: string | null;
+  hscBatch: string | null;
+  district: string | null;
+  upazila: string | null;
+  facebookUrl: string | null;
+  whatsapp: string | null;
   rentDuePaisa: Paisa;
   mealDuePaisa: Paisa;
   baburchiDuePaisa: Paisa;
@@ -223,6 +243,16 @@ export function cleanImportRow(raw: RawImportRow): { row: CleanImportRow | null;
     else errors.push(`Admission date "${dateText}" is not a date (use YYYY-MM-DD)`);
   }
 
+  const districtText = text(raw.district, 60);
+  const district = normalizeDistrict(districtText);
+  if (districtText && !district) errors.push(`Home district "${districtText}" is not one of the 64 districts`);
+  const fbText = text(raw.facebook, 300);
+  const facebookUrl = normalizeFacebookUrl(fbText);
+  if (facebookUrl === "invalid") errors.push(`Facebook "${fbText}" is not a Facebook link`);
+  const waText = text(raw.whatsapp, 30);
+  const whatsapp = normalizeWhatsapp(waText ? (/^1[3-9]\d{8}$/.test(waText) ? `0${waText}` : waText) : null);
+  if (whatsapp === "invalid") errors.push(`WhatsApp "${waText}" is not a valid number`);
+
   const row: CleanImportRow = {
     building: building ?? "",
     room: room ?? "",
@@ -240,6 +270,12 @@ export function cleanImportRow(raw: RawImportRow): { row: CleanImportRow | null;
     roll: text(raw.roll, 40),
     batch: text(raw.batch, 40),
     address: text(raw.address, 300),
+    university: text(raw.university),
+    hscBatch: text(raw.hscBatch, 40),
+    district,
+    upazila: text(raw.upazila, 80),
+    facebookUrl: facebookUrl === "invalid" ? null : facebookUrl,
+    whatsapp: whatsapp === "invalid" ? null : whatsapp,
     rentDuePaisa: money("rentDue", "Rent due") ?? 0,
     mealDuePaisa: money("mealDue", "Meal due") ?? 0,
     baburchiDuePaisa: money("baburchiDue", "Baburchi due") ?? 0,

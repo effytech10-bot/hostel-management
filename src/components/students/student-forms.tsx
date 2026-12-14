@@ -10,18 +10,20 @@ import { dhakaDate } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
 import type { ActionState } from "@/server/errors";
 import { PhotoInput } from "./photo-input";
-import { ProfileFields, type ProfileDefaults } from "./profile-fields";
+import { ProfileFields, type ProfileDefaults, type ProfileSuggestions } from "./profile-fields";
 import { SeatPicker, type SeatOption } from "./seat-picker";
 
 export function EditProfileForm({
   studentId,
   defaults,
   batches,
+  suggestions,
   photoUrl,
 }: {
   studentId: string;
   defaults: ProfileDefaults;
   batches: string[];
+  suggestions?: ProfileSuggestions;
   photoUrl: string | null;
 }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(updateStudentAction, {});
@@ -29,7 +31,7 @@ export function EditProfileForm({
     <form action={formAction} className="flex flex-col gap-6">
       <input type="hidden" name="studentId" value={studentId} />
       <PhotoInput currentUrl={photoUrl} label="Change photo" />
-      <ProfileFields d={defaults} errors={state.fieldErrors} batches={batches} />
+      <ProfileFields d={defaults} errors={state.fieldErrors} batches={batches} suggestions={suggestions} />
       <FormMessage error={state.error} message={state.message} />
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "Saving…" : "Save profile"}
@@ -100,7 +102,7 @@ export function ResetStudentPasswordForm({ studentId }: { studentId: string }) {
       />
       {state.ok && state.message && (
         <Note variant="ok" className="text-xs">
-          Temporary password: <span className="font-mono text-sm font-bold text-ok">{state.message}</span>. The student
+          Temporary password: <span className="text-ok font-mono text-sm font-bold">{state.message}</span>. The student
           sets their own password after logging in.
         </Note>
       )}

@@ -11,16 +11,18 @@ import { Note } from "@/components/ui/note";
 import { dhakaDate } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
 import { PhotoInput } from "./photo-input";
-import { ProfileFields } from "./profile-fields";
+import { ProfileFields, type ProfileSuggestions } from "./profile-fields";
 import { SeatPicker, type SeatOption } from "./seat-picker";
 
 export function AdmissionForm({
   seats,
   batches,
+  suggestions,
   basePath,
 }: {
   seats: SeatOption[];
   batches: string[];
+  suggestions?: ProfileSuggestions;
   basePath: string;
 }) {
   const [state, formAction, pending] = useActionState<AdmissionState, FormData>(admitStudentAction, {});
@@ -38,11 +40,11 @@ export function AdmissionForm({
           <div className="bg-surface-2 border-line-2 grid gap-3 rounded-[12px] border p-4 sm:grid-cols-2">
             <div>
               <p className="text-muted-foreground text-xs font-medium">Student ID</p>
-              <p className="text-2xl font-bold tabular-nums font-mono">{a.studentCode}</p>
+              <p className="font-mono text-2xl font-bold tabular-nums">{a.studentCode}</p>
             </div>
             <div>
               <p className="text-muted-foreground text-xs font-medium">First password (last 6 digits of phone)</p>
-              <p className="font-mono text-2xl font-bold text-brand">{a.password}</p>
+              <p className="text-brand font-mono text-2xl font-bold">{a.password}</p>
             </div>
           </div>
           <p className="text-muted-foreground text-[13px] leading-normal">
@@ -51,11 +53,11 @@ export function AdmissionForm({
           </p>
           <div className="border-line-2 bg-surface rounded-[12px] border p-4 text-[13.5px]">
             <p className="text-ink mb-2 font-semibold">
-              Token <span className="font-mono text-brand">{a.firstBill.code}</span>
+              Token <span className="text-brand font-mono">{a.firstBill.code}</span>
             </p>
             {(["current", "due"] as const).map((section) => (
               <div key={section} className="mt-2.5">
-                <p className="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
+                <p className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
                   {section === "current" ? "This month" : "Due"}
                 </p>
                 {a.firstBill.lines
@@ -66,12 +68,12 @@ export function AdmissionForm({
                         {l.label}
                         {l.detail && <span className="text-muted-foreground ml-2 text-xs">{l.detail}</span>}
                       </span>
-                      <span className="tabular-nums font-medium">{formatTaka(l.amountPaisa)}</span>
+                      <span className="font-medium tabular-nums">{formatTaka(l.amountPaisa)}</span>
                     </div>
                   ))}
               </div>
             ))}
-            <div className="border-line mt-3 flex justify-between gap-4 border-t pt-2 font-bold text-[14.5px]">
+            <div className="border-line mt-3 flex justify-between gap-4 border-t pt-2 text-[14.5px] font-bold">
               <span>Total</span>
               <span className="tabular-nums">{formatTaka(a.firstBill.totalPaisa)}</span>
             </div>
@@ -103,10 +105,10 @@ export function AdmissionForm({
 
   return (
     <form action={formAction} className="flex flex-col gap-8">
-      <ProfileFields errors={e} batches={batches} />
+      <ProfileFields errors={e} batches={batches} suggestions={suggestions} />
 
-      <fieldset className="flex flex-col gap-4 border-t border-line-2 pt-4">
-        <legend className="mb-2 text-sm font-semibold text-ink-2">Seat & rent</legend>
+      <fieldset className="border-line-2 flex flex-col gap-4 border-t pt-4">
+        <legend className="text-ink-2 mb-2 text-sm font-semibold">Seat & rent</legend>
         <SeatPicker
           seats={seats}
           errors={e?.seatId}
@@ -129,8 +131,8 @@ export function AdmissionForm({
         </div>
       </fieldset>
 
-      <fieldset className="flex flex-col gap-4 border-t border-line-2 pt-4">
-        <legend className="mb-2 text-sm font-semibold text-ink-2">Photo, first token & login</legend>
+      <fieldset className="border-line-2 flex flex-col gap-4 border-t pt-4">
+        <legend className="text-ink-2 mb-2 text-sm font-semibold">Photo, first token & login</legend>
         <PhotoInput />
         <Note variant="info" className="text-xs">
           The token for the admission month is made right away, whatever the day: the full month&apos;s rent, the meal

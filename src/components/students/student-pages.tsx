@@ -1,4 +1,4 @@
-import { UtensilsCrossed } from "lucide-react";
+import { ExternalLink, MessageCircle, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -17,9 +17,13 @@ import {
   getStudentDetail,
   listAvailableSeats,
   listBatches,
+  listStudentFacets,
   listStudents,
+  STUDENT_FACETS,
+  type StudentFacet,
   type StudentFilters,
 } from "@/server/services/students";
+import { whatsappLink } from "@/lib/social";
 import { AccountSummary, PaymentHistory } from "@/components/payments/account-summary";
 import { AdjustmentForm } from "@/components/payments/adjustment-form";
 import { getStudentMoney, listPaymentAccounts } from "@/server/services/payments";
@@ -34,6 +38,15 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 type SearchParams = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+const FACET_FILTERS: { key: StudentFacet; label: string; all: string }[] = [
+  { key: "school", label: "School", all: "All schools" },
+  { key: "college", label: "College", all: "All colleges" },
+  { key: "university", label: "University", all: "All universities" },
+  { key: "hscBatch", label: "HSC batch", all: "All HSC batches" },
+  { key: "homeDistrict", label: "Home district", all: "All districts" },
+  { key: "upazila", label: "Upazila", all: "All upazilas" },
+];
 
 // ---------------------------------------------------------------------------
 // List
@@ -56,18 +69,32 @@ export async function StudentsListPage({
     status: statusParam === "left" || statusParam === "all" ? statusParam : "active",
     page: Number(one(searchParams.page)) || 1,
   };
+  for (const k of STUDENT_FACETS) {
+    const v = one(searchParams[k])?.trim();
+    if (v) filters[k] = v.slice(0, 150);
+  }
 
-  const [result, buildingList, batchList] = await Promise.all([
+  const [result, buildingList, batchList, facets] = await Promise.all([
     listStudents(actor, filters),
     listBuildings(actor),
     listBatches(actor),
+    listStudentFacets(actor),
   ]);
+  const activeFacets = STUDENT_FACETS.filter((k) => filters[k]);
+  // With a district chosen, only its upazilas are offered.
+  const upazilas = filters.homeDistrict
+    ? facets.upazilaDistrict
+        .filter((u) => u.district === filters.homeDistrict)
+        .map((u) => u.upazila)
+        .sort((a, b) => a.localeCompare(b))
+    : facets.upazila;
 
   const pageHref = (page: number) => {
     const params = new URLSearchParams();
     if (filters.q) params.set("q", filters.q);
     if (filters.buildingId) params.set("building", filters.buildingId);
     if (filters.batchId) params.set("batch", filters.batchId);
+    for (const k of STUDENT_FACETS) if (filters[k]) params.set(k, filters[k]!);
     if (filters.status !== "active") params.set("status", filters.status!);
     params.set("page", String(page));
     return `${basePath}?${params}`;
@@ -124,6 +151,43 @@ export async function StudentsListPage({
         <Button type="submit" variant="outline" size="sm" className="h-9">
           Search
         </Button>
+        <div className="bg-surface border-line col-span-full mt-1 grid gap-2.5 rounded-[14px] border p-3 sm:grid-cols-3 lg:grid-cols-6">
+          {FACET_FILTERS.map((f) => {
+            const values = f.key === "upazila" ? upazilas : facets[f.key];
+            const current = filters[f.key];
+            return (
+              <div key={f.key} className="flex min-w-0 flex-col gap-1">
+                <label htmlFor={`f-${f.key}`} className="text-ink-2 text-[12.5px] font-semibold">
+                  {f.label}
+                </label>
+                <Select
+                  id={`f-${f.key}`}
+                  name={f.key}
+                  defaultValue={current ?? ""}
+                  className="h-9 w-full min-w-0 text-[13.5px]"
+                >
+                  <option value="">{f.all}</option>
+                  {current && !values.includes(current) && <option value={current}>{current}</option>}
+                  {values.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            );
+          })}
+          {activeFacets.length > 0 && (
+            <p className="text-muted col-span-full text-[12.5px]">
+              Filtered by{" "}
+              {activeFacets.map((k) => `${FACET_FILTERS.find((f) => f.key === k)!.label}: ${filters[k]}`).join(" · ")}
+              {" · "}
+              <Link href={basePath} className="text-brand font-semibold hover:underline">
+                Clear all filters
+              </Link>
+            </p>
+          )}
+        </div>
       </form>
 
       <Card>
@@ -139,6 +203,8 @@ export async function StudentsListPage({
                   <TableHead>Seat</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead className="text-right">Rent</TableHead>
+                  <TableHead>College · HSC</TableHead>
+                  <TableHead>Home</TableHead>
                   <TableHead>Batch</TableHead>
                   <TableHead className="text-right"></TableHead>
                 </TableRow>
@@ -169,6 +235,26 @@ export async function StudentsListPage({
                     <TableCell className="font-mono text-xs">{s.phone}</TableCell>
                     <TableCell className="text-right font-semibold tabular-nums">
                       {s.rentPaisa != null ? formatTaka(s.rentPaisa) : "—"}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {s.college || s.hscBatch ? (
+                        <>
+                          <span className="text-ink">{s.college ?? "—"}</span>
+                          {s.hscBatch && <span className="text-muted-foreground"> · HSC {s.hscBatch}</span>}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
+                    <TableCell className="text-xs">
+                      {s.homeDistrict ? (
+                        <>
+                          <span className="text-ink">{s.homeDistrict}</span>
+                          {s.upazila && <span className="text-muted-foreground block">{s.upazila}</span>}
+                        </>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
                     <TableCell className="text-muted-foreground text-xs">{s.batchName ?? "—"}</TableCell>
                     <TableCell className="text-right">
@@ -212,7 +298,11 @@ export async function StudentsListPage({
 // ---------------------------------------------------------------------------
 
 export async function NewStudentPage({ actor, basePath }: { actor: SessionUser; basePath: string }) {
-  const [seats, batchList] = await Promise.all([listAvailableSeats(actor), listBatches(actor)]);
+  const [seats, batchList, facets] = await Promise.all([
+    listAvailableSeats(actor),
+    listBatches(actor),
+    listStudentFacets(actor),
+  ]);
   return (
     <>
       <p className="mb-2 text-sm">
@@ -226,7 +316,12 @@ export async function NewStudentPage({ actor, basePath }: { actor: SessionUser; 
       />
       <Card>
         <CardContent>
-          <AdmissionForm seats={seats} batches={batchList.map((b) => b.name)} basePath={basePath} />
+          <AdmissionForm
+            seats={seats}
+            batches={batchList.map((b) => b.name)}
+            suggestions={facets}
+            basePath={basePath}
+          />
         </CardContent>
       </Card>
     </>
@@ -256,10 +351,11 @@ export async function StudentDetailPage({
   }
   const { student, current, history, batchName, photoUrl } = detail;
 
-  const [freeSeats, batchList, money] = await Promise.all([
+  const [freeSeats, batchList, money, facets] = await Promise.all([
     listAvailableSeats(actor),
     listBatches(actor),
     getStudentMoney(actor, student.id),
+    listStudentFacets(actor),
   ]);
   const [studentTokens, accounts] = await Promise.all([
     listStudentTokens(actor, student.id),
@@ -490,10 +586,48 @@ export async function StudentDetailPage({
                 <dd>{student.fatherName || "—"}</dd>
                 <dt>Guardian phone</dt>
                 <dd className="font-mono">{student.guardianPhone || "—"}</dd>
+                <dt>WhatsApp</dt>
+                <dd>
+                  {student.whatsapp ? (
+                    <a
+                      href={whatsappLink(student.whatsapp)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-brand inline-flex items-center gap-1 font-mono hover:underline"
+                    >
+                      <MessageCircle className="size-3.5" />
+                      {student.whatsapp}
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+                <dt>Facebook</dt>
+                <dd className="min-w-0">
+                  {student.facebookUrl ? (
+                    <a
+                      href={student.facebookUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-brand inline-flex max-w-full items-center gap-1 hover:underline"
+                    >
+                      <span className="truncate">{student.facebookUrl.replace(/^https:\/\/facebook\.com\//, "")}</span>
+                      <ExternalLink className="size-3.5 shrink-0" />
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </dd>
+                <dt>Home</dt>
+                <dd>{[student.upazila, student.homeDistrict].filter(Boolean).join(", ") || "—"}</dd>
                 <dt>School</dt>
                 <dd>{student.school || "—"}</dd>
                 <dt>College</dt>
                 <dd>{student.college || "—"}</dd>
+                <dt>University</dt>
+                <dd>{student.university || "—"}</dd>
+                <dt>HSC batch</dt>
+                <dd>{student.hscBatch || "—"}</dd>
                 <dt>Class / group / roll</dt>
                 <dd>{[student.classYear, student.group, student.roll].filter(Boolean).join(" · ") || "—"}</dd>
                 <dt>Batch</dt>
@@ -600,14 +734,21 @@ export async function StudentDetailPage({
                 studentId={student.id}
                 photoUrl={photoUrl}
                 batches={batchList.map((b) => b.name)}
+                suggestions={facets}
                 defaults={{
                   fullName: student.fullName,
                   fatherName: student.fatherName,
                   phone: student.phone,
                   guardianPhone: student.guardianPhone,
+                  whatsapp: student.whatsapp,
+                  facebookUrl: student.facebookUrl,
+                  homeDistrict: student.homeDistrict,
+                  upazila: student.upazila,
                   permanentAddress: student.permanentAddress,
                   school: student.school,
                   college: student.college,
+                  university: student.university,
+                  hscBatch: student.hscBatch,
                   classYear: student.classYear,
                   group: student.group,
                   roll: student.roll,
