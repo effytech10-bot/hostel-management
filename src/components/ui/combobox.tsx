@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, X } from "lucide-react";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -89,6 +90,33 @@ export function Combobox({
     setActive(i < 0 ? 0 : i);
   }
 
+  // The list is drawn on top of the page (in <body>), so cards and tables below can never cover it. It follows
+  // the box when the page scrolls, and opens upwards when there is no room below.
+  const [pos, setPos] = React.useState<React.CSSProperties | null>(null);
+  React.useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = inputRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom;
+      const up = below < 280 && r.top > below;
+      setPos({
+        position: "fixed",
+        left: r.left,
+        width: Math.max(r.width, 200),
+        maxHeight: Math.min(256, (up ? r.top : below) - 16),
+        ...(up ? { bottom: window.innerHeight - r.top + 6 } : { top: r.bottom + 6 }),
+      });
+    };
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    return () => {
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+    };
+  }, [open]);
+
   React.useEffect(() => {
     if (!open) return;
     listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
@@ -175,52 +203,56 @@ export function Combobox({
         <ChevronDown className={cn("text-gold-600 size-4 transition-transform", open && "rotate-180")} />
       </span>
 
-      {open && (
-        <ul
-          ref={listRef}
-          id={listId}
-          role="listbox"
-          className="bg-surface border-line animate-pop absolute top-[calc(100%+6px)] right-0 left-0 z-50 max-h-64 min-w-[200px] overflow-y-auto overscroll-contain rounded-[14px] border p-1 shadow-[0_18px_40px_-18px_rgba(16,20,24,0.45)]"
-        >
-          {items.length === 0 ? (
-            <li className="text-muted px-3 py-2.5 text-[13px]">No match for “{query}”</li>
-          ) : (
-            items.map((it, i) => {
-              const selected = it.value === value;
-              return (
-                <li
-                  key={it.value || "__all"}
-                  id={`${listId}-${i}`}
-                  data-index={i}
-                  role="option"
-                  aria-selected={selected}
-                  // mousedown, not click: picking must happen before the input loses focus.
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    pick(it.value);
-                  }}
-                  onMouseMove={() => setActive(i)}
-                  className={cn(
-                    "text-ink-2 flex cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-[13.5px]",
-                    i === active && "bg-surface-2 text-ink",
-                    !it.value && "text-muted italic",
-                  )}
-                >
-                  <span className="min-w-0 truncate">
-                    {it.value ? <Highlight text={it.label} query={query ?? ""} /> : it.label}
-                  </span>
-                  {selected && <Check className="text-gold-600 size-4 shrink-0" />}
-                </li>
-              );
-            })
-          )}
-          {q && matches.length > 0 && (
-            <li aria-hidden className="text-faint px-3 pt-1.5 pb-1 text-[11.5px]">
-              {matches.length} of {options.length}
-            </li>
-          )}
-        </ul>
-      )}
+      {open &&
+        pos &&
+        createPortal(
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            style={pos}
+            className="bg-surface border-line animate-pop z-[90] overflow-y-auto overscroll-contain rounded-[14px] border p-1 shadow-[0_18px_40px_-18px_rgba(16,20,24,0.45)]"
+          >
+            {items.length === 0 ? (
+              <li className="text-muted px-3 py-2.5 text-[13px]">No match for “{query}”</li>
+            ) : (
+              items.map((it, i) => {
+                const selected = it.value === value;
+                return (
+                  <li
+                    key={it.value || "__all"}
+                    id={`${listId}-${i}`}
+                    data-index={i}
+                    role="option"
+                    aria-selected={selected}
+                    // mousedown, not click: picking must happen before the input loses focus.
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      pick(it.value);
+                    }}
+                    onMouseMove={() => setActive(i)}
+                    className={cn(
+                      "text-ink-2 flex cursor-pointer items-center justify-between gap-2 rounded-[10px] px-3 py-2 text-[13.5px]",
+                      i === active && "bg-surface-2 text-ink",
+                      !it.value && "text-muted italic",
+                    )}
+                  >
+                    <span className="min-w-0 truncate">
+                      {it.value ? <Highlight text={it.label} query={query ?? ""} /> : it.label}
+                    </span>
+                    {selected && <Check className="text-gold-600 size-4 shrink-0" />}
+                  </li>
+                );
+              })
+            )}
+            {q && matches.length > 0 && (
+              <li aria-hidden className="text-faint px-3 pt-1.5 pb-1 text-[11.5px]">
+                {matches.length} of {options.length}
+              </li>
+            )}
+          </ul>,
+          document.body,
+        )}
     </div>
   );
 }
