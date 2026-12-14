@@ -9,6 +9,7 @@ import { FormMessage } from "@/components/ui/form-message";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { TableBody } from "@/components/ui/table";
 import { formatPeriod } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
 import { cn } from "@/lib/utils";
@@ -121,16 +122,28 @@ export function ImportWizard({ months }: { months: string[] }) {
         <CardContent>
           <form action={previewAction} className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="file" className="text-[12.5px] font-semibold text-ink-2">
+              <Label htmlFor="file" className="text-ink-2 text-[12.5px] font-semibold">
                 Excel file (.xlsx) or .csv
               </Label>
-              <Input id="file" name="file" type="file" accept=".xlsx,.csv" required className="w-auto h-9 text-[13.5px]" />
+              <Input
+                id="file"
+                name="file"
+                type="file"
+                accept=".xlsx,.csv"
+                required
+                className="h-9 w-auto text-[13.5px]"
+              />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="start" className="text-[12.5px] font-semibold text-ink-2">
+              <Label htmlFor="start" className="text-ink-2 text-[12.5px] font-semibold">
                 Software starts from
               </Label>
-              <Select id="start" name="start" defaultValue={months[1] ?? months[0]} className="w-auto h-9 text-[13.5px]">
+              <Select
+                id="start"
+                name="start"
+                defaultValue={months[1] ?? months[0]}
+                className="h-9 w-auto text-[13.5px]"
+              >
                 {months.map((m) => (
                   <option key={m} value={m}>
                     1 {formatPeriod(m)}
@@ -175,12 +188,12 @@ export function ImportWizard({ months }: { months: string[] }) {
             </div>
             {plan.summary.newBuildings.length > 0 && (
               <p className="text-sm">
-                New buildings: <span className="font-semibold text-ink">{plan.summary.newBuildings.join(", ")}</span>. If one of
-                these is a spelling of an existing building, fix the file and check again.
+                New buildings: <span className="text-ink font-semibold">{plan.summary.newBuildings.join(", ")}</span>.
+                If one of these is a spelling of an existing building, fix the file and check again.
               </p>
             )}
             {plan.summary.error > 0 && (
-              <p className="text-sm text-bad font-medium">
+              <p className="text-bad text-sm font-medium">
                 Rows with problems are NOT imported. Fix them in Excel and upload the file again later (students already
                 imported are skipped automatically).
               </p>
@@ -203,12 +216,12 @@ export function ImportWizard({ months }: { months: string[] }) {
                   )}
                 </>
               )}
-              <label className="flex items-center gap-2 text-sm text-ink-2 cursor-pointer select-none">
+              <label className="text-ink-2 flex cursor-pointer items-center gap-2 text-sm select-none">
                 <input
                   type="checkbox"
                   checked={showAll}
                   onChange={(e) => setShowAll(e.target.checked)}
-                  className="size-4 accent-brand"
+                  className="accent-brand size-4"
                 />
                 Show all rows (not only problems)
               </label>
@@ -216,17 +229,17 @@ export function ImportWizard({ months }: { months: string[] }) {
             {running && (
               <div className="bg-surface-3 h-2 w-full overflow-hidden rounded-full">
                 <div
-                  className="bg-brand h-full transition-all rounded-full"
+                  className="bg-brand h-full rounded-full transition-all"
                   style={{ width: `${(done / Math.max(1, ready.length)) * 100}%` }}
                 />
               </div>
             )}
             <FormMessage error={runError ?? undefined} />
 
-            <div className="overflow-x-auto rounded-[10px] border border-line">
+            <div className="border-line overflow-x-auto rounded-[10px] border">
               <table className="w-full text-[13px]">
                 <thead>
-                  <tr className="text-muted border-b border-line text-left text-[12px]">
+                  <tr className="text-muted border-line border-b text-left text-[12px]">
                     <th className="px-3 py-2 font-semibold">Row</th>
                     <th className="px-3 py-2 font-semibold">Student</th>
                     <th className="px-3 py-2 font-semibold">Seat</th>
@@ -235,17 +248,20 @@ export function ImportWizard({ months }: { months: string[] }) {
                     <th className="px-3 py-2 font-semibold">Check</th>
                   </tr>
                 </thead>
-                <tbody>
+                <TableBody>
                   {[...plan.rows]
                     .sort(
                       (a, b) => (a.status === "error" ? 0 : 1) - (b.status === "error" ? 0 : 1) || a.rowNo - b.rowNo,
                     )
                     .filter((r) => showAll || r.status !== "ready")
                     .map((r) => (
-                      <tr key={r.rowNo} className={cn("border-b border-line-2 last:border-0", r.status === "error" && "bg-bad-bg/60")}>
+                      <tr
+                        key={r.rowNo}
+                        className={cn("border-line-2 border-b last:border-0", r.status === "error" && "bg-bad-bg/60")}
+                      >
                         <td className="px-3 py-2 tabular-nums">{r.rowNo}</td>
                         <td className="px-3 py-2">
-                          <div className="font-semibold text-ink">{r.data?.name ?? r.raw.name}</div>
+                          <div className="text-ink font-semibold">{r.data?.name ?? r.raw.name}</div>
                           <div className="text-muted font-mono text-xs">{r.data?.phone ?? r.raw.phone}</div>
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">
@@ -275,7 +291,7 @@ export function ImportWizard({ months }: { months: string[] }) {
                           ) : r.status === "skip" ? (
                             <span className="text-muted text-xs">{r.messages.join("; ")}</span>
                           ) : (
-                            <ul className="text-xs text-bad font-medium">
+                            <ul className="text-bad text-xs font-medium">
                               {r.messages.map((m) => (
                                 <li key={m}>{m}</li>
                               ))}
@@ -284,12 +300,10 @@ export function ImportWizard({ months }: { months: string[] }) {
                         </td>
                       </tr>
                     ))}
-                </tbody>
+                </TableBody>
               </table>
               {!showAll && plan.summary.skip + plan.summary.error === 0 && (
-                <p className="text-muted p-3 text-sm">
-                  Every row is OK. Tick &quot;Show all rows&quot; to see them.
-                </p>
+                <p className="text-muted p-3 text-sm">Every row is OK. Tick &quot;Show all rows&quot; to see them.</p>
               )}
             </div>
           </CardContent>
@@ -301,11 +315,11 @@ export function ImportWizard({ months }: { months: string[] }) {
 
 function Box({ label, value, tone }: { label: string; value: string; tone?: "red" | "green" }) {
   return (
-    <div className="rounded-[9px] border border-line bg-surface p-3">
+    <div className="border-line bg-surface rounded-[9px] border p-3">
       <p className="text-muted text-xs font-medium">{label}</p>
       <p
         className={cn(
-          "text-lg font-bold tabular-nums mt-0.5",
+          "mt-0.5 text-lg font-bold tabular-nums",
           tone === "red" && "text-bad",
           tone === "green" && "text-ok",
           !tone && "text-ink",

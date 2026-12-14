@@ -1,10 +1,13 @@
 "use client";
 
-import { useActionState, useMemo, useRef, useState } from "react";
+import { startTransition, useActionState, useMemo, useRef, useState } from "react";
 import { saveMealDayAction } from "@/app/_actions/meals";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form-message";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { TableBody } from "@/components/ui/table";
+import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { MEAL_SLOT_LABEL, MEAL_SLOTS, type MealSlot } from "@/server/domain/meals";
 import type { ActionState } from "@/server/errors";
@@ -40,6 +43,7 @@ export function MealGrid({
     return result;
   }, {});
 
+  const [confirm, confirmDialog] = useConfirm();
   const readOnly = readOnlyReason !== null;
   const isOff = (id: string, slot: MealSlot) => !!holidays[slot] || (offs[id] ?? []).includes(slot);
 
@@ -97,23 +101,50 @@ export function MealGrid({
   return (
     <form
       action={formAction}
-      onSubmit={() => {
+      onSubmit={async (e) => {
+        // Ask first: say whose meals change and how, then save.
+        e.preventDefault();
+        const form = e.currentTarget;
+        const lines = rows.flatMap((r) => {
+          const now = offs[r.studentId] ?? [];
+          const before = saved[r.studentId] ?? [];
+          const turnedOff = now.filter((s) => !before.includes(s)).map((s) => MEAL_SLOT_LABEL[s]);
+          const turnedOn = before.filter((s) => !now.includes(s)).map((s) => MEAL_SLOT_LABEL[s]);
+          if (!turnedOff.length && !turnedOn.length) return [];
+          return [
+            `${r.fullName} (${r.roomNumber}-${r.seatLabel}): ${[
+              turnedOff.length ? `${turnedOff.join(", ")} OFF` : "",
+              turnedOn.length ? `${turnedOn.join(", ")} ON` : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}`,
+          ];
+        });
+        const ok = await confirm({
+          title: `Save meals for ${formatDate(date)}?`,
+          message: `${changes} student(s) changed. The meal count and their bills will follow these changes.`,
+          details: lines,
+          confirmLabel: "Yes, save meals",
+        });
+        if (!ok) return;
         submitted.current = offs;
+        startTransition(() => formAction(new FormData(form)));
       }}
       className="flex flex-col gap-4"
     >
+      {confirmDialog}
       <input type="hidden" name="payload" value={payload} />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
         {MEAL_SLOTS.map((slot) => (
           <div key={slot} className="bg-surface text-ink border-line shadow-card rounded-[12px] border p-[14px_16px]">
-            <p className="text-muted-foreground text-[12.5px] font-medium leading-tight">
+            <p className="text-muted-foreground text-[12.5px] leading-tight font-medium">
               {MEAL_SLOT_LABEL[slot]} — to cook
             </p>
-            <p className="mt-0.5 text-2xl font-bold tabular-nums">
-              {holidays[slot] ? "—" : onCount(slot)}
-            </p>
-            {holidays[slot] && <p className="truncate text-xs font-semibold text-warn mt-1">Holiday: {holidays[slot]}</p>}
+            <p className="mt-0.5 text-2xl font-bold tabular-nums">{holidays[slot] ? "—" : onCount(slot)}</p>
+            {holidays[slot] && (
+              <p className="text-warn mt-1 truncate text-xs font-semibold">Holiday: {holidays[slot]}</p>
+            )}
           </div>
         ))}
       </div>
@@ -131,23 +162,23 @@ export function MealGrid({
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
         placeholder="Filter by name, room or Student ID"
-        className="sm:max-w-sm h-10 text-[13.5px]"
+        className="h-10 text-[13.5px] sm:max-w-sm"
       />
 
       <div className="bg-surface text-ink border-line shadow-card overflow-x-auto rounded-[12px] border">
-        <table className="w-full text-[13.5px] border-collapse">
+        <table className="w-full border-collapse text-[13.5px]">
           <thead>
             <tr className="text-muted-foreground border-line border-b text-left text-xs font-semibold">
               <th className="px-3 py-2.5 whitespace-nowrap">Seat</th>
               <th className="px-3 py-2.5">Student</th>
               {MEAL_SLOTS.map((slot) => (
                 <th key={slot} className="px-2 py-2.5 text-center">
-                  <div className="font-semibold text-ink-2">{MEAL_SLOT_LABEL[slot]}</div>
+                  <div className="text-ink-2 font-semibold">{MEAL_SLOT_LABEL[slot]}</div>
                   {!readOnly && !holidays[slot] && (
                     <div className="mt-0.5 flex justify-center gap-1.5 text-[11px] font-normal">
                       <button
                         type="button"
-                        className="text-brand font-medium hover:underline cursor-pointer"
+                        className="text-brand cursor-pointer font-medium hover:underline"
                         onClick={() => setColumn(slot, false)}
                       >
                         all on
@@ -155,7 +186,7 @@ export function MealGrid({
                       <span className="text-line-2">·</span>
                       <button
                         type="button"
-                        className="text-brand font-medium hover:underline cursor-pointer"
+                        className="text-brand cursor-pointer font-medium hover:underline"
                         onClick={() => setColumn(slot, true)}
                       >
                         all off
@@ -166,15 +197,18 @@ export function MealGrid({
               ))}
             </tr>
           </thead>
-          <tbody>
+          <TableBody className="[&_tr:hover]:bg-surface-2">
             {visible.map((r) => (
-              <tr key={r.studentId} className="border-line-2 border-b last:border-0 hover:bg-surface-2 transition-colors">
-                <td className="px-3 py-2.5 whitespace-nowrap font-semibold tabular-nums text-ink">
+              <tr
+                key={r.studentId}
+                className="border-line-2 hover:bg-surface-2 border-b transition-colors last:border-0"
+              >
+                <td className="text-ink px-3 py-2.5 font-semibold whitespace-nowrap tabular-nums">
                   {r.roomNumber}-{r.seatLabel}
                 </td>
                 <td className="px-3 py-2.5">
-                  <div className="font-semibold text-ink">{r.fullName}</div>
-                  <div className="text-muted-foreground text-xs font-mono">ID {r.studentCode}</div>
+                  <div className="text-ink font-semibold">{r.fullName}</div>
+                  <div className="text-muted-foreground font-mono text-xs">ID {r.studentCode}</div>
                 </td>
                 {MEAL_SLOTS.map((slot) => {
                   const off = isOff(r.studentId, slot);
@@ -188,7 +222,7 @@ export function MealGrid({
                         aria-pressed={!off}
                         aria-label={`${MEAL_SLOT_LABEL[slot]} ${off ? "off" : "on"} for ${r.fullName}`}
                         className={cn(
-                          "h-[34px] w-16 rounded-[8px] border text-[12.5px] leading-tight font-bold transition-colors cursor-pointer select-none",
+                          "h-[34px] w-16 cursor-pointer rounded-[8px] border text-[12.5px] leading-tight font-bold transition-colors select-none",
                           holiday
                             ? "border-warn-line bg-warn-bg text-warn cursor-not-allowed opacity-80"
                             : off
@@ -209,12 +243,12 @@ export function MealGrid({
                 })}
               </tr>
             ))}
-          </tbody>
+          </TableBody>
         </table>
       </div>
 
       {!readOnly && (
-        <div className="bg-surface/95 border-line shadow-pop sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 border-t p-4 rounded-[12px] backdrop-blur md:-mx-6 md:px-6">
+        <div className="bg-surface/95 border-line shadow-pop sticky bottom-0 -mx-4 flex flex-wrap items-center gap-3 rounded-[12px] border-t p-4 backdrop-blur md:-mx-6 md:px-6">
           <Button type="submit" disabled={pending || changes === 0}>
             {pending ? "Saving…" : "Save meals"}
           </Button>

@@ -1,3 +1,4 @@
+import { UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -303,6 +304,12 @@ export async function StudentDetailPage({
             <Link href={`${tokensPath}/${latestToken.code}`}>Take payment</Link>
           </Button>
         )}
+        <Button asChild variant="outline">
+          <Link href={`${basePath}/${student.id}/meals`}>
+            <UtensilsCrossed className="size-4" />
+            Meals
+          </Link>
+        </Button>
         <Button asChild variant="outline">
           <Link href={basePath}>← All students</Link>
         </Button>

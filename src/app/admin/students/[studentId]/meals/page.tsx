@@ -1,0 +1,17 @@
+import type { Metadata } from "next";
+import { StudentMealsPage } from "@/components/students/student-meals-page";
+import { requireRole } from "@/server/auth/session";
+
+export const metadata: Metadata = { title: "Student meals" };
+
+export default async function Page({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ studentId: string }>;
+  searchParams: Promise<{ month?: string }>;
+}) {
+  const actor = await requireRole("admin");
+  const [{ studentId }, { month }] = await Promise.all([params, searchParams]);
+  return <StudentMealsPage actor={actor} basePath="/admin/students" studentId={studentId} month={month} />;
+}

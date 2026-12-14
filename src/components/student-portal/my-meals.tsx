@@ -1,10 +1,12 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
+import { startTransition as startAction, useActionState, useState, useTransition } from "react";
 import { setMyDailyMealAction, setMyMealsAction } from "@/app/_actions/student-meals";
 import { Button } from "@/components/ui/button";
 import { FormMessage } from "@/components/ui/form-message";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { TableBody } from "@/components/ui/table";
 import { Label } from "@/components/ui/label";
 import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -44,14 +46,41 @@ const CELL: Record<MealDayState, { text: string; className: string; title: strin
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
 
 /** Day-by-day meals. Days the student can still change have 40×32px tappable cells. */
-export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: string }) {
+export function MyMealCalendar({
+  days,
+  today,
+  viewer = "student",
+}: {
+  days: MyMealDay[];
+  today: string;
+  /** "office" = an admin or cashier looking at a student's meals (read only, wording about the student). */
+  viewer?: "student" | "office";
+}) {
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [result, setResult] = useState<ActionState>({});
   const [, startTransition] = useTransition();
+  const [confirm, confirmDialog] = useConfirm();
+  const cellTitle = (state: MealDayState) =>
+    viewer === "office"
+      ? state === "off"
+        ? "The student turned this meal off"
+        : state === "office_off"
+          ? "Turned off by the office"
+          : CELL[state].title
+      : CELL[state].title;
 
-  function toggle(day: MyMealDay, slot: MealSlot) {
+  async function toggle(day: MyMealDay, slot: MealSlot) {
     const state = day.slots[slot];
-    if (!day.editable || (state !== "on" && state !== "off") || pendingKey) return;
+    if (viewer !== "student" || !day.editable || (state !== "on" && state !== "off") || pendingKey) return;
+    const turningOff = state === "on";
+    const ok = await confirm({
+      title: `Turn ${MEAL_SLOT_LABEL[slot].toLowerCase()} ${turningOff ? "OFF" : "ON"}?`,
+      message: turningOff
+        ? `You will not get ${MEAL_SLOT_LABEL[slot].toLowerCase()} on ${formatDate(day.date)}, and it will not be charged.`
+        : `${MEAL_SLOT_LABEL[slot]} on ${formatDate(day.date)} will be cooked for you and charged.`,
+      confirmLabel: turningOff ? "Yes, turn off" : "Yes, turn on",
+    });
+    if (!ok) return;
     const fd = new FormData();
     fd.set("from", day.date);
     fd.set("to", day.date);
@@ -67,15 +96,22 @@ export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: stri
   }
 
   if (days.length === 0) {
-    return <p className="text-muted text-[13px]">You did not stay in the hostel this month.</p>;
+    return (
+      <p className="text-muted text-[13px]">
+        {viewer === "office"
+          ? "The student did not stay in the hostel this month."
+          : "You did not stay in the hostel this month."}
+      </p>
+    );
   }
 
   return (
     <div className="flex flex-col gap-2">
+      {confirmDialog}
       <FormMessage error={result.error} />
       <table className="w-full text-[13px]">
         <thead>
-          <tr className="border-b border-line text-muted text-[12px]">
+          <tr className="border-line text-muted border-b text-[12px]">
             <th className="py-2 text-left font-semibold">Date</th>
             {MEAL_SLOTS.map((slot) => (
               <th key={slot} className="py-2 text-center font-semibold">
@@ -84,18 +120,23 @@ export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: stri
             ))}
           </tr>
         </thead>
-        <tbody>
+        <TableBody
+          focusIndex={Math.max(
+            0,
+            days.findIndex((d) => d.date >= today),
+          )}
+        >
           {days.map((d) => (
             <tr
               key={d.date}
               className={cn(
-                "border-b border-line-2 transition-colors",
+                "border-line-2 border-b transition-colors",
                 d.date === today && "bg-brand-50/70 font-semibold",
                 !d.editable && d.future && "opacity-80",
               )}
             >
               <td className="py-2 pr-1 whitespace-nowrap">
-                <span className="font-bold text-ink">{Number(d.date.slice(8))}</span>{" "}
+                <span className="text-ink font-bold">{Number(d.date.slice(8))}</span>{" "}
                 <span className="text-muted text-[11.5px]">{WEEKDAY.format(new Date(`${d.date}T00:00:00Z`))}</span>
                 {d.date === today && <span className="text-brand ml-1 text-[11px] font-bold">today</span>}
                 {d.holidayNote && <span className="text-muted block text-[11px]">{d.holidayNote}</span>}
@@ -103,7 +144,7 @@ export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: stri
               {MEAL_SLOTS.map((slot) => {
                 const state = d.slots[slot];
                 const cell = CELL[state];
-                const canTap = d.editable && (state === "on" || state === "off");
+                const canTap = viewer === "student" && d.editable && (state === "on" || state === "off");
                 const key = `${d.date}|${slot}`;
                 return (
                   <td key={slot} className="py-1.5 text-center">
@@ -112,10 +153,10 @@ export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: stri
                         type="button"
                         onClick={() => toggle(d, slot)}
                         disabled={pendingKey !== null}
-                        title={`${cell.title}. Tap to turn ${state === "on" ? "off" : "on"}.`}
+                        title={`${cellTitle(state)}. Tap to turn ${state === "on" ? "off" : "on"}.`}
                         aria-label={`${MEAL_SLOT_LABEL[slot]} on ${d.date}: ${state === "on" ? "on" : "off"}. Tap to change.`}
                         className={cn(
-                          "inline-flex h-[32px] w-[40px] items-center justify-center rounded-[8px] border-2 text-[13px] font-bold cursor-pointer transition-transform active:scale-95 select-none",
+                          "inline-flex h-[32px] w-[40px] cursor-pointer items-center justify-center rounded-[8px] border-2 text-[13px] font-bold transition-transform select-none active:scale-95",
                           cell.className,
                           pendingKey === key && "animate-pulse",
                         )}
@@ -124,7 +165,7 @@ export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: stri
                       </button>
                     ) : (
                       <span
-                        title={cell.title}
+                        title={cellTitle(state)}
                         className={cn(
                           "inline-flex h-[26px] w-[34px] items-center justify-center rounded-[6px] border text-[12px] font-bold opacity-75 select-none",
                           cell.className,
@@ -138,7 +179,7 @@ export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: stri
               })}
             </tr>
           ))}
-        </tbody>
+        </TableBody>
       </table>
     </div>
   );
@@ -148,10 +189,28 @@ export function MyMealCalendar({ days, today }: { days: MyMealDay[]; today: stri
 export function MealRangeForm({ first, last }: { first: string; last: string }) {
   const [state, formAction, pending] = useActionState<ActionState, FormData>(setMyMealsAction, {});
   const [from, setFrom] = useState(first);
+  const [confirm, confirmDialog] = useConfirm();
   const e = state.fieldErrors;
 
   return (
-    <form action={formAction} className="flex flex-col gap-3.5">
+    <form
+      action={formAction}
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        const form = ev.currentTarget;
+        const fd = new FormData(form);
+        const slots = fd.getAll("slots").map((s) => MEAL_SLOT_LABEL[s as MealSlot]);
+        const on = fd.get("on") === "true";
+        const ok = await confirm({
+          title: on ? "Turn these meals back ON?" : "Turn these meals OFF?",
+          message: `${slots.join(", ") || "No meal chosen"} from ${formatDate(String(fd.get("from")))} to ${formatDate(String(fd.get("to")))}.`,
+          confirmLabel: on ? "Yes, turn on" : "Yes, turn off",
+        });
+        if (ok) startAction(() => formAction(fd));
+      }}
+      className="flex flex-col gap-3.5"
+    >
+      {confirmDialog}
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="meal-from">From</Label>
@@ -175,23 +234,23 @@ export function MealRangeForm({ first, last }: { first: string; last: string }) 
       </div>
 
       <fieldset className="flex flex-wrap gap-4 text-[13.5px]">
-        <legend className="mb-1.5 text-[12.5px] font-semibold text-ink-2">Meals</legend>
+        <legend className="text-ink-2 mb-1.5 text-[12.5px] font-semibold">Meals</legend>
         {MEAL_SLOTS.map((slot) => (
-          <label key={slot} className="flex items-center gap-1.5 text-ink cursor-pointer">
-            <input type="checkbox" name="slots" value={slot} defaultChecked className="size-4 accent-brand" />
+          <label key={slot} className="text-ink flex cursor-pointer items-center gap-1.5">
+            <input type="checkbox" name="slots" value={slot} defaultChecked className="accent-brand size-4" />
             {MEAL_SLOT_LABEL[slot]}
           </label>
         ))}
       </fieldset>
 
       <fieldset className="flex flex-wrap gap-4 text-[13.5px]">
-        <legend className="mb-1.5 text-[12.5px] font-semibold text-ink-2">Turn</legend>
-        <label className="flex items-center gap-1.5 text-ink cursor-pointer">
-          <input type="radio" name="on" value="false" defaultChecked className="size-4 accent-brand" />
+        <legend className="text-ink-2 mb-1.5 text-[12.5px] font-semibold">Turn</legend>
+        <label className="text-ink flex cursor-pointer items-center gap-1.5">
+          <input type="radio" name="on" value="false" defaultChecked className="accent-brand size-4" />
           OFF (I will not eat)
         </label>
-        <label className="flex items-center gap-1.5 text-ink cursor-pointer">
-          <input type="radio" name="on" value="true" className="size-4 accent-brand" />
+        <label className="text-ink flex cursor-pointer items-center gap-1.5">
+          <input type="radio" name="on" value="true" className="accent-brand size-4" />
           Back ON
         </label>
       </fieldset>
@@ -221,14 +280,31 @@ export function DailyMealSwitch({
   today: string;
 }) {
   const [state, action, pending] = useActionState<ActionState, FormData>(setMyDailyMealAction, {});
+  const [confirm, confirmDialog] = useConfirm();
   const label = MEAL_SLOT_LABEL[slot];
   return (
-    <form action={action} className="flex flex-col gap-2.5">
+    <form
+      action={action}
+      onSubmit={async (ev) => {
+        ev.preventDefault();
+        const fd = new FormData(ev.currentTarget);
+        const ok = await confirm({
+          title: on ? `Turn ${label.toLowerCase()} OFF every day?` : `Turn ${label.toLowerCase()} back ON every day?`,
+          message: on
+            ? `From ${formatDate(from)} you will not get ${label.toLowerCase()} on any day until you turn it on again.`
+            : `From ${formatDate(from)} ${label.toLowerCase()} will be cooked for you every day again.`,
+          confirmLabel: on ? "Yes, turn off" : "Yes, turn on",
+        });
+        if (ok) startAction(() => action(fd));
+      }}
+      className="flex flex-col gap-2.5"
+    >
+      {confirmDialog}
       <input type="hidden" name="slot" value={slot} />
       <input type="hidden" name="on" value={on ? "false" : "true"} />
       <div className="flex items-center justify-between gap-3">
         <div className="text-[13px]">
-          <p className="font-semibold text-ink">{label} every day</p>
+          <p className="text-ink font-semibold">{label} every day</p>
           <p className="text-muted text-[12px] leading-snug">
             {on
               ? `ON. Turn it off to skip ${label.toLowerCase()} every day from ${formatDate(from)}.`
@@ -244,7 +320,7 @@ export function DailyMealSwitch({
           aria-label={`${label} every day`}
           disabled={pending}
           className={cn(
-            "relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors disabled:opacity-60 cursor-pointer",
+            "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors disabled:opacity-60",
             on ? "border-ok bg-ok" : "border-line bg-surface-3",
           )}
         >

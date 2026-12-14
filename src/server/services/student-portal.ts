@@ -1,6 +1,15 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or } from "drizzle-orm";
-import { dhakaDate, datesInPeriod, periodEnd, periodOf, periodStart, type DateString, type Period } from "@/lib/dates";
+import {
+  addMonths,
+  dhakaDate,
+  datesInPeriod,
+  periodEnd,
+  periodOf,
+  periodStart,
+  type DateString,
+  type Period,
+} from "@/lib/dates";
 import type { MyMealsInput } from "@/lib/validation/meals";
 import { writeAudit } from "@/server/audit";
 import { assertRole, type SessionUser } from "@/server/auth/session";
@@ -35,10 +44,11 @@ import {
 } from "@/server/domain/meals";
 import { AppError } from "@/server/errors";
 import { signedPhotoUrls } from "@/server/storage";
-import { loadMealDefaults } from "./meals";
+import { computeMealCounts, loadMealDefaults } from "./meals";
 import { getMealCutoffHour } from "./org-settings";
 import { assertPeriodOpen, isPeriodLocked } from "./periods";
 import { getEffectiveRates } from "./rates";
+import { getStudentDetail } from "./students";
 
 /**
  * The student's own screens. Every function here finds the student from the LOGIN (membership),
@@ -157,7 +167,19 @@ export type MyMealDay = {
 
 export async function getMyMealMonth(actor: SessionUser, period: Period) {
   const row = await myStudentRow(actor);
-  const s = row.students;
+  return mealMonthOf(actor.orgId, row.students, period);
+}
+
+type StudentForMeals = Pick<
+  typeof students.$inferSelect,
+  "id" | "membershipId" | "status" | "leftDate" | "admissionDate"
+>;
+
+/**
+ * One student's meals in a month, day by day, with counts and cost. "off" = the student turned it off
+ * themselves, "office_off" = somebody else did. `editable` is about the student's own phone.
+ */
+async function mealMonthOf(orgId: string, s: StudentForMeals, period: Period) {
   const start = periodStart(period);
   const end = periodEnd(period);
   const today = dhakaDate();
@@ -189,17 +211,17 @@ export async function getMyMealMonth(actor: SessionUser, period: Period) {
         note: mealHolidays.note,
       })
       .from(mealHolidays)
-      .where(and(eq(mealHolidays.orgId, actor.orgId), gte(mealHolidays.date, start), lte(mealHolidays.date, end))),
+      .where(and(eq(mealHolidays.orgId, orgId), gte(mealHolidays.date, start), lte(mealHolidays.date, end))),
     db()
       .select()
       .from(mealSettlements)
       .where(and(eq(mealSettlements.studentId, s.id), eq(mealSettlements.period, period)))
       .limit(1),
-    getEffectiveRates(db(), actor.orgId, period),
+    getEffectiveRates(db(), orgId, period),
   ]);
   const [cutoffHour, locked, defaultsMap] = await Promise.all([
-    getMealCutoffHour(db(), actor.orgId),
-    isPeriodLocked(db(), actor.orgId, period),
+    getMealCutoffHour(db(), orgId),
+    isPeriodLocked(db(), orgId, period),
     loadMealDefaults(db(), [s.id], "9999-12-31"),
   ]);
   const rules = mealRules(cutoffHour, s.status === "active");
@@ -237,7 +259,7 @@ export async function getMyMealMonth(actor: SessionUser, period: Period) {
           : ex
             ? ex.turnedOn
               ? "on"
-              : ex.createdBy !== actor.membershipId
+              : ex.createdBy !== s.membershipId
                 ? "office_off"
                 : "off"
             : defaultOn(defaults, slot, date)
@@ -295,6 +317,70 @@ export async function getMyMealMonth(actor: SessionUser, period: Period) {
     breakfastDaily: dailySetting(defaults, "breakfast", rules.firstEditable ?? today, today),
   };
 }
+
+/**
+ * A student's meals for the office (admin or cashier with access to the student's building): the month day by
+ * day, and every month since admission with its counts, cost and settlement. Read only.
+ */
+export async function getStudentMeals(actor: SessionUser, studentId: string, period: Period) {
+  assertRole(actor, "admin", "cashier");
+  const detail = await getStudentDetail(actor, studentId);
+  const s = detail.student;
+  const month = await mealMonthOf(actor.orgId, s, period);
+
+  const first = periodOf(s.admissionDate);
+  const last = s.leftDate ? periodOf(s.leftDate) : periodOf(dhakaDate());
+  const months: Period[] = [];
+  for (let p = last; p >= first && months.length < 36; p = addMonths(p, -1)) months.push(p);
+  const [settlements, history] = await Promise.all([
+    db()
+      .select()
+      .from(mealSettlements)
+      .where(eq(mealSettlements.studentId, s.id))
+      .orderBy(desc(mealSettlements.period)),
+    Promise.all(
+      months.map(async (p) => {
+        const [rows, eff] = await Promise.all([
+          computeMealCounts(db(), actor.orgId, p, null, { studentIds: [s.id] }),
+          getEffectiveRates(db(), actor.orgId, p),
+        ]);
+        const c = rows[0] ?? { breakfast: 0, lunch: 0, dinner: 0, days: 0, halfUnits: 0 };
+        return {
+          period: p,
+          running: p === periodOf(dhakaDate()),
+          breakfast: c.breakfast,
+          lunch: c.lunch,
+          dinner: c.dinner,
+          days: c.days,
+          halfUnits: c.halfUnits,
+          costPaisa: eff ? mealCost(c, eff.rates) : null,
+        };
+      }),
+    ),
+  ]);
+  return {
+    student: {
+      id: s.id,
+      fullName: s.fullName,
+      studentCode: s.studentCode,
+      status: s.status,
+      admissionDate: s.admissionDate,
+      leftDate: s.leftDate,
+    },
+    current: detail.current,
+    month,
+    history: history.map((h) => {
+      const st = settlements.filter((x) => x.period === h.period);
+      return {
+        ...h,
+        settled: st.length > 0,
+        depositPaisa: st.reduce((t, x) => t + x.depositPaisa, 0),
+        differencePaisa: st.reduce((t, x) => t + x.differencePaisa, 0),
+      };
+    }),
+  };
+}
+export type StudentMeals = Awaited<ReturnType<typeof getStudentMeals>>;
 
 /**
  * The student's "every day" switch for a meal: its state for the next day they can change,

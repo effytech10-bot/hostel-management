@@ -55,10 +55,15 @@ function TableBody({
   className,
   children,
   pageSize = PAGE_SIZES[0],
+  focusIndex = 0,
   ...props
-}: React.ComponentProps<"tbody"> & { pageSize?: number }) {
+}: React.ComponentProps<"tbody"> & {
+  pageSize?: number;
+  /** Open on the page that holds this row (counting rows that are not pinned), e.g. today in a calendar. */
+  focusIndex?: number;
+}) {
   const [size, setSize] = React.useState<number>(pageSize || PAGE_SIZES[0]);
-  const [page, setPage] = React.useState(0);
+  const [page, setPage] = React.useState(() => Math.floor(Math.max(0, focusIndex) / (pageSize || PAGE_SIZES[0])));
   const ref = React.useRef<HTMLTableSectionElement>(null);
 
   const items = React.Children.toArray(children);
