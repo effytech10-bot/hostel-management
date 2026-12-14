@@ -1126,7 +1126,6 @@ function buildEvents(): Ev[] {
         group: s.group,
         roll: String(between(100000, 999999)),
         ...Object.fromEntries(Object.entries(demoDetails(s)).filter(([, v]) => v !== null)),
-        batchName: s.admitted < "2026-09-01" ? "Session 2026-27" : "Session 2026-27 (late)",
         seatId: seat[0].id,
         rent: String(s.rent),
         admissionDate: s.admitted,

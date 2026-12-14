@@ -54,7 +54,7 @@ export async function reportCsv(actor: SessionUser, p: ReportParams): Promise<{ 
       const { rows } = await balanceReport(actor, {
         buildingId: p.building,
         status: p.status,
-        batchId: p.batch,
+        hscBatch: p.hsc,
         show: p.show,
       });
       const heads = ["rent", "meal", "baburchi", "service_charge", "advance", "other", "credit"] as const;
@@ -69,7 +69,7 @@ export async function reportCsv(actor: SessionUser, p: ReportParams): Promise<{ 
             "Left on",
             "Building",
             "Room-Seat",
-            "Batch",
+            "HSC batch",
             ...heads.map((h) => HEAD_LABEL[h]),
             "Total (due + / credit -)",
             "Advance held",
@@ -82,7 +82,7 @@ export async function reportCsv(actor: SessionUser, p: ReportParams): Promise<{ 
             r.leftDate ?? "",
             r.buildingCode,
             r.seatText,
-            r.batchName ?? "",
+            r.hscBatch ?? "",
             ...heads.map((h) => tk(r.balances[h] ?? 0)),
             tk(r.totalPaisa),
             tk(r.advanceHeldPaisa),

@@ -34,7 +34,8 @@ export function parseReportParams(sp: SP) {
   return {
     r,
     building: uuid("building"),
-    batch: uuid("batch"),
+    /** Balance report: HSC batch (exam year) as typed on the profiles. */
+    hsc: (one(sp.hsc) ?? "").trim().slice(0, 40) || undefined,
     status: pick(one(sp.status), ["active", "left", "all"] as const, "active"),
     show: pick(one(sp.show), ["due", "credit", "all"] as const, "due"),
     from,

@@ -12,7 +12,6 @@ import { nextCounter } from "@/server/counters";
 import { db, type Transaction } from "@/server/db/client";
 import { isPgError, PG_UNIQUE_VIOLATION } from "@/server/db/errors";
 import {
-  batches,
   buildings,
   memberships,
   rooms,
@@ -48,18 +47,6 @@ async function assertBuildingAccess(actor: SessionUser, buildingId: string | nul
   if (!buildingId || !allowed.includes(buildingId)) {
     throw new AppError("FORBIDDEN", "This student is not in one of your buildings.");
   }
-}
-
-export async function getOrCreateBatch(tx: Transaction, orgId: string, name: string | null): Promise<string | null> {
-  if (!name) return null;
-  const [existing] = await tx
-    .select({ id: batches.id })
-    .from(batches)
-    .where(and(eq(batches.orgId, orgId), ilike(batches.name, name)))
-    .limit(1);
-  if (existing) return existing.id;
-  const [created] = await tx.insert(batches).values({ orgId, name }).returning({ id: batches.id });
-  return created.id;
 }
 
 /** Lock a seat and check it can be given to a student right now. */
@@ -107,7 +94,6 @@ export type StudentFilters = {
   q?: string;
   buildingId?: string;
   status?: StudentStatus | "all";
-  batchId?: string;
   /** Exact matches on the profile (values come from `listStudentFacets`). */
   school?: string;
   college?: string;
@@ -155,7 +141,6 @@ export type StudentListRow = {
   fullName: string;
   phone: string;
   status: StudentStatus;
-  batchName: string | null;
   college: string | null;
   hscBatch: string | null;
   homeDistrict: string | null;
@@ -180,7 +165,6 @@ export async function listStudents(
   if (status !== "all") where.push(eq(students.status, status));
   if (allowed) where.push(inArray(students.buildingId, allowed));
   if (filters.buildingId) where.push(eq(students.buildingId, filters.buildingId));
-  if (filters.batchId) where.push(eq(students.batchId, filters.batchId));
   for (const k of STUDENT_FACETS) {
     const v = filters[k]?.trim();
     if (v) where.push(eq(students[k], v));
@@ -199,7 +183,6 @@ export async function listStudents(
     db()
       .select()
       .from(students)
-      .leftJoin(batches, eq(batches.id, students.batchId))
       .leftJoin(seatAssignments, and(eq(seatAssignments.studentId, students.id), isNull(seatAssignments.endDate)))
       .leftJoin(seats, eq(seats.id, seatAssignments.seatId))
       .leftJoin(rooms, eq(rooms.id, seatAssignments.roomId))
@@ -227,7 +210,6 @@ export async function listStudents(
       fullName: r.students.fullName,
       phone: r.students.phone,
       status: r.students.status,
-      batchName: r.batches?.name ?? null,
       college: r.students.college,
       hscBatch: r.students.hscBatch,
       homeDistrict: r.students.homeDistrict,
@@ -241,15 +223,6 @@ export async function listStudents(
     page,
     pageCount: Math.max(1, Math.ceil(total / STUDENTS_PAGE_SIZE)),
   };
-}
-
-export async function listBatches(actor: SessionUser) {
-  assertStaff(actor);
-  return db()
-    .select({ id: batches.id, name: batches.name })
-    .from(batches)
-    .where(eq(batches.orgId, actor.orgId))
-    .orderBy(desc(batches.name));
 }
 
 export type AvailableSeat = {
@@ -311,7 +284,6 @@ export async function getStudentDetail(actor: SessionUser, studentId: string) {
     .select()
     .from(students)
     .innerJoin(memberships, eq(memberships.id, students.membershipId))
-    .leftJoin(batches, eq(batches.id, students.batchId))
     .where(and(eq(students.id, studentId), eq(students.orgId, actor.orgId)))
     .limit(1);
   if (!row) throw new AppError("NOT_FOUND", "Student not found.");
@@ -342,7 +314,6 @@ export async function getStudentDetail(actor: SessionUser, studentId: string) {
 
   return {
     student: row.students,
-    batchName: row.batches?.name ?? null,
     loginActive: row.memberships.isActive,
     current: history.find((h) => h.endDate === null) ?? null,
     history,
@@ -408,7 +379,6 @@ export async function admitStudent(
   try {
     result = await db().transaction(async (tx) => {
       const seat = await lockFreeSeat(tx, actor, input.seatId);
-      const batchId = await getOrCreateBatch(tx, actor.orgId, input.batchName);
       const studentCode = String(await nextCounter(tx, actor.orgId, "student_code", STUDENT_CODE_START));
 
       const [membership] = await tx
@@ -447,7 +417,6 @@ export async function admitStudent(
           upazila: input.upazila,
           facebookUrl: input.facebookUrl,
           whatsapp: input.whatsapp,
-          batchId,
           buildingId: seat.buildingId,
           admissionDate: input.admissionDate,
           notes: input.notes,
@@ -539,7 +508,6 @@ export async function updateStudentProfile(
       if (taken) throw new AppError("CONFLICT", `Phone ${input.phone} is already used by ${taken.fullName}.`);
     }
 
-    const batchId = await getOrCreateBatch(tx, actor.orgId, input.batchName);
     const [after] = await tx
       .update(students)
       .set({
@@ -559,7 +527,6 @@ export async function updateStudentProfile(
         upazila: input.upazila,
         facebookUrl: input.facebookUrl,
         whatsapp: input.whatsapp,
-        batchId,
         notes: input.notes,
       })
       .where(eq(students.id, before.id))

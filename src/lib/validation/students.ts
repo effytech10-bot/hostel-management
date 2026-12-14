@@ -60,7 +60,6 @@ const profileFields = {
   upazila: optionalText(80),
   facebookUrl: optionalFacebook,
   whatsapp: optionalWhatsapp,
-  batchName: optionalText(40),
   notes: optionalText(500),
 };
 

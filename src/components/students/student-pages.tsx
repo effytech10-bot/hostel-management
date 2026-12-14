@@ -16,7 +16,6 @@ import { listBuildings } from "@/server/services/buildings";
 import {
   getStudentDetail,
   listAvailableSeats,
-  listBatches,
   listStudentFacets,
   listStudents,
   STUDENT_FACETS,
@@ -66,7 +65,6 @@ export async function StudentsListPage({
   const filters: StudentFilters = {
     q: one(searchParams.q),
     buildingId: UUID_RE.test(one(searchParams.building) ?? "") ? one(searchParams.building) : undefined,
-    batchId: UUID_RE.test(one(searchParams.batch) ?? "") ? one(searchParams.batch) : undefined,
     status: statusParam === "left" || statusParam === "all" ? statusParam : "active",
     page: Number(one(searchParams.page)) || 1,
   };
@@ -75,10 +73,9 @@ export async function StudentsListPage({
     if (v) filters[k] = v.slice(0, 150);
   }
 
-  const [result, buildingList, batchList, facets] = await Promise.all([
+  const [result, buildingList, facets] = await Promise.all([
     listStudents(actor, filters),
     listBuildings(actor),
-    listBatches(actor),
     listStudentFacets(actor),
   ]);
   const activeFacets = STUDENT_FACETS.filter((k) => filters[k]);
@@ -87,7 +84,6 @@ export async function StudentsListPage({
     const params = new URLSearchParams();
     if (filters.q) params.set("q", filters.q);
     if (filters.buildingId) params.set("building", filters.buildingId);
-    if (filters.batchId) params.set("batch", filters.batchId);
     for (const k of STUDENT_FACETS) if (filters[k]) params.set(k, filters[k]!);
     if (filters.status !== "active") params.set("status", filters.status!);
     params.set("page", String(page));
@@ -102,7 +98,7 @@ export async function StudentsListPage({
         </Button>
       </PageHeader>
 
-      <form method="get" className="mb-4 grid items-end gap-2.5 sm:grid-cols-[1fr_auto_auto_auto_auto]">
+      <form method="get" className="mb-4 grid items-end gap-2.5 sm:grid-cols-[1fr_auto_auto_auto]">
         <div className="flex flex-col gap-1">
           <label className="text-ink-2 text-[12.5px] font-semibold">Search</label>
           <Input
@@ -119,17 +115,6 @@ export async function StudentsListPage({
             {buildingList.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.code}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <label className="text-ink-2 text-[12.5px] font-semibold">Batch</label>
-          <Select name="batch" defaultValue={filters.batchId ?? ""} className="h-9 min-w-28 text-[13.5px]">
-            <option value="">All batches</option>
-            {batchList.map((b) => (
-              <option key={b.id} value={b.id}>
-                Batch {b.name}
               </option>
             ))}
           </Select>
@@ -208,7 +193,6 @@ export async function StudentsListPage({
                   <TableHead className="text-right">Rent</TableHead>
                   <TableHead>College · HSC</TableHead>
                   <TableHead>Home</TableHead>
-                  <TableHead>Batch</TableHead>
                   <TableHead className="text-right"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -259,7 +243,6 @@ export async function StudentsListPage({
                         "—"
                       )}
                     </TableCell>
-                    <TableCell className="text-muted-foreground text-xs">{s.batchName ?? "—"}</TableCell>
                     <TableCell className="text-right">
                       <Link href={`${basePath}/${s.id}`} className="text-brand text-xs font-medium hover:underline">
                         Open →
@@ -301,11 +284,7 @@ export async function StudentsListPage({
 // ---------------------------------------------------------------------------
 
 export async function NewStudentPage({ actor, basePath }: { actor: SessionUser; basePath: string }) {
-  const [seats, batchList, facets] = await Promise.all([
-    listAvailableSeats(actor),
-    listBatches(actor),
-    listStudentFacets(actor),
-  ]);
+  const [seats, facets] = await Promise.all([listAvailableSeats(actor), listStudentFacets(actor)]);
   return (
     <>
       <p className="mb-2 text-sm">
@@ -319,12 +298,7 @@ export async function NewStudentPage({ actor, basePath }: { actor: SessionUser; 
       />
       <Card>
         <CardContent>
-          <AdmissionForm
-            seats={seats}
-            batches={batchList.map((b) => b.name)}
-            suggestions={facets}
-            basePath={basePath}
-          />
+          <AdmissionForm seats={seats} suggestions={facets} basePath={basePath} />
         </CardContent>
       </Card>
     </>
@@ -352,11 +326,10 @@ export async function StudentDetailPage({
     if (e instanceof AppError && (e.code === "NOT_FOUND" || e.code === "FORBIDDEN")) notFound();
     throw e;
   }
-  const { student, current, history, batchName, photoUrl } = detail;
+  const { student, current, history, photoUrl } = detail;
 
-  const [freeSeats, batchList, money, facets] = await Promise.all([
+  const [freeSeats, money, facets] = await Promise.all([
     listAvailableSeats(actor),
-    listBatches(actor),
     getStudentMoney(actor, student.id),
     listStudentFacets(actor),
   ]);
@@ -396,7 +369,7 @@ export async function StudentDetailPage({
 
       <PageHeader
         title={student.fullName}
-        description={`ID ${student.studentCode} · ${student.phone}${current ? ` · ${current.buildingCode} · Room ${current.roomNumber}-${current.seatLabel}` : ""}${batchName ? ` · Batch ${batchName}` : ""}`}
+        description={`ID ${student.studentCode} · ${student.phone}${current ? ` · ${current.buildingCode} · Room ${current.roomNumber}-${current.seatLabel}` : ""}${student.hscBatch ? ` · HSC ${student.hscBatch}` : ""}`}
       >
         {latestToken?.code && actor.role !== "student" && (
           <Button asChild>
@@ -633,8 +606,6 @@ export async function StudentDetailPage({
                 <dd>{student.hscBatch || "—"}</dd>
                 <dt>Class / group / roll</dt>
                 <dd>{[student.classYear, student.group, student.roll].filter(Boolean).join(" · ") || "—"}</dd>
-                <dt>Batch</dt>
-                <dd>{batchName || "—"}</dd>
                 <dt>Admission date</dt>
                 <dd>{student.admissionDate || "—"}</dd>
                 <dt>Permanent address</dt>
@@ -736,7 +707,6 @@ export async function StudentDetailPage({
               <EditProfileForm
                 studentId={student.id}
                 photoUrl={photoUrl}
-                batches={batchList.map((b) => b.name)}
                 suggestions={facets}
                 defaults={{
                   fullName: student.fullName,
@@ -755,7 +725,6 @@ export async function StudentDetailPage({
                   classYear: student.classYear,
                   group: student.group,
                   roll: student.roll,
-                  batchName,
                   notes: student.notes,
                 }}
               />

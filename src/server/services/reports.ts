@@ -6,7 +6,6 @@ import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { assertRole, type SessionUser } from "@/server/auth/session";
 import { db } from "@/server/db/client";
 import {
-  batches,
   buildings,
   ledgerEntries,
   mealSettlements,
@@ -52,7 +51,7 @@ const sumPaisaSql = (col: AnyPgColumn) => sql<string>`coalesce(sum(${col}), 0)`.
 export type BalanceFilters = {
   buildingId?: string;
   status?: StudentStatus | "all";
-  batchId?: string;
+  hscBatch?: string;
   /** due = owes money, credit = hostel owes the student, all = everyone. */
   show?: "due" | "credit" | "all";
 };
@@ -66,7 +65,7 @@ export type BalanceRow = {
   leftDate: string | null;
   buildingId: string | null;
   buildingCode: string;
-  batchName: string | null;
+  hscBatch: string | null;
   seatText: string;
   balances: Partial<Record<LedgerHead, Paisa>>;
   totalPaisa: Paisa;
@@ -116,7 +115,7 @@ export async function balanceReport(actor: SessionUser, filters: BalanceFilters 
   const where: SQL[] = [eq(students.orgId, actor.orgId)];
   if (scope.allowed) where.push(inArray(students.buildingId, scope.allowed));
   if (status !== "all") where.push(eq(students.status, status));
-  if (filters.batchId) where.push(eq(students.batchId, filters.batchId));
+  if (filters.hscBatch) where.push(eq(students.hscBatch, filters.hscBatch));
 
   const list = await db()
     .select({
@@ -128,13 +127,12 @@ export async function balanceReport(actor: SessionUser, filters: BalanceFilters 
       leftDate: students.leftDate,
       buildingId: students.buildingId,
       buildingCode: buildings.code,
-      batchName: batches.name,
+      hscBatch: students.hscBatch,
       roomNumber: rooms.number,
       seatLabel: seats.label,
     })
     .from(students)
     .leftJoin(buildings, eq(buildings.id, students.buildingId))
-    .leftJoin(batches, eq(batches.id, students.batchId))
     .leftJoin(seatAssignments, and(eq(seatAssignments.studentId, students.id), isNull(seatAssignments.endDate)))
     .leftJoin(rooms, eq(rooms.id, seatAssignments.roomId))
     .leftJoin(seats, eq(seats.id, seatAssignments.seatId))
@@ -175,7 +173,7 @@ export async function balanceReport(actor: SessionUser, filters: BalanceFilters 
       leftDate: s.leftDate,
       buildingId: s.buildingId,
       buildingCode: s.buildingCode ?? "",
-      batchName: s.batchName,
+      hscBatch: s.hscBatch,
       seatText: s.roomNumber ? `${s.roomNumber}-${s.seatLabel}` : "",
       balances,
       totalPaisa: Object.values(balances).reduce((a, v) => a + (v ?? 0), 0),

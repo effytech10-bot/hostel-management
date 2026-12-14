@@ -16,7 +16,6 @@ import { writeAudit } from "@/server/audit";
 import { assertRole, type SessionUser } from "@/server/auth/session";
 import { db, type DbOrTx } from "@/server/db/client";
 import {
-  batches,
   buildings,
   mealHolidays,
   mealOffs,
@@ -60,9 +59,8 @@ import { mealLockDates } from "./token-engine";
 async function myStudentRow(actor: SessionUser) {
   assertRole(actor, "student");
   const [row] = await db()
-    .select()
+    .select({ students })
     .from(students)
-    .leftJoin(batches, eq(batches.id, students.batchId))
     .where(and(eq(students.membershipId, actor.membershipId), eq(students.orgId, actor.orgId)))
     .limit(1);
   if (!row) throw new AppError("NOT_FOUND", "Your student profile was not found. Please contact the hostel office.");
@@ -110,7 +108,6 @@ export async function getMyStudent(actor: SessionUser) {
     status: s.status,
     admissionDate: s.admissionDate,
     leftDate: s.leftDate,
-    batchName: row.batches?.name ?? null,
     current: current ?? null,
     photoUrl: s.photoPath ? (photos.get(s.photoPath) ?? null) : null,
   };

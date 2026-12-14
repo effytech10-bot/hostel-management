@@ -26,7 +26,7 @@ import { supabaseAdmin } from "@/server/supabase/admin";
 import { postLedger } from "./ledger";
 import { makeAuthEmail } from "./members";
 import { assertPeriodOpen } from "./periods";
-import { getOrCreateBatch, STUDENT_CODE_START } from "./students";
+import { STUDENT_CODE_START } from "./students";
 
 export const MAX_IMPORT_ROWS = 1000;
 export const IMPORT_CHUNK = 10;
@@ -488,7 +488,6 @@ async function importOne(
         .limit(1);
       if (taken) throw new AppError("CONFLICT", `Seat ${d.room}-${d.seat} already has a student.`);
 
-      const batchId = await getOrCreateBatch(tx, orgId, d.batch);
       const studentCode = String(await nextCounter(tx, orgId, "student_code", STUDENT_CODE_START));
       const [membership] = await tx
         .insert(memberships)
@@ -524,7 +523,6 @@ async function importOne(
           upazila: d.upazila,
           facebookUrl: d.facebookUrl,
           whatsapp: d.whatsapp,
-          batchId,
           buildingId: building.id,
           admissionDate: d.admissionDate ?? plan.startDate,
           notes: d.notes,

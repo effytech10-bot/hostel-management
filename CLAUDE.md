@@ -162,7 +162,7 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     (the demo script uses them), but they can no longer be added or removed from the app.
 
 19. **Student details & filters** (14 Dec 2026, migration 0016): students also have university, HSC batch (the
-    HSC exam year, not the hostel "Batch"/session), home district (one of the 64 in `src/lib/bd-districts.ts`;
+    HSC exam year), home district (one of the 64 in `src/lib/bd-districts.ts`;
     old spellings like Comilla are accepted), upazila, Facebook link and WhatsApp (`src/lib/social.ts` cleans
     both). They are in the admission/edit forms, the profile, the student's own profile and the Excel import.
     District and upazila are always dropdowns (`DistrictUpazilaPicker`): all 64 districts, then only the
@@ -170,6 +170,9 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     bangladesh-geocode); the server checks the upazila belongs to the district. The student list filters by
     school, college, university, HSC batch (values in use, from `listStudentFacets`) and district → upazila
     (the full lists). Facebook and WhatsApp are not filters.
+    The hostel "Batch" (session, `batches` table / `students.batch_id`) was removed from the app on request:
+    HSC batch replaces it (also in the balance report filter and its CSV). The table, column and old values are
+    kept in the database, unused; do not bring the field back.
     Demo values come from `scripts/demo-data.ts --phase details`.
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)

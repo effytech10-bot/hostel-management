@@ -16,12 +16,10 @@ import { SeatPicker, type SeatOption } from "./seat-picker";
 
 export function AdmissionForm({
   seats,
-  batches,
   suggestions,
   basePath,
 }: {
   seats: SeatOption[];
-  batches: string[];
   suggestions?: ProfileSuggestions;
   basePath: string;
 }) {
@@ -105,7 +103,7 @@ export function AdmissionForm({
 
   return (
     <form action={formAction} className="flex flex-col gap-8">
-      <ProfileFields errors={e} batches={batches} suggestions={suggestions} />
+      <ProfileFields errors={e} suggestions={suggestions} />
 
       <fieldset className="border-line-2 flex flex-col gap-4 border-t pt-4">
         <legend className="text-ink-2 mb-2 text-sm font-semibold">Seat & rent</legend>

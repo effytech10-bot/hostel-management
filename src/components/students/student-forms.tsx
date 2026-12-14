@@ -16,13 +16,11 @@ import { SeatPicker, type SeatOption } from "./seat-picker";
 export function EditProfileForm({
   studentId,
   defaults,
-  batches,
   suggestions,
   photoUrl,
 }: {
   studentId: string;
   defaults: ProfileDefaults;
-  batches: string[];
   suggestions?: ProfileSuggestions;
   photoUrl: string | null;
 }) {
@@ -31,7 +29,7 @@ export function EditProfileForm({
     <form action={formAction} className="flex flex-col gap-6">
       <input type="hidden" name="studentId" value={studentId} />
       <PhotoInput currentUrl={photoUrl} label="Change photo" />
-      <ProfileFields d={defaults} errors={state.fieldErrors} batches={batches} suggestions={suggestions} />
+      <ProfileFields d={defaults} errors={state.fieldErrors} suggestions={suggestions} />
       <FormMessage error={state.error} message={state.message} />
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "Saving…" : "Save profile"}

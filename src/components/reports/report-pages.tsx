@@ -37,7 +37,7 @@ import {
   mealSettlementReport,
   monthReport,
 } from "@/server/services/reports";
-import { listBatches } from "@/server/services/students";
+import { listStudentFacets } from "@/server/services/students";
 import { AuditReport } from "./audit-report";
 
 type SP = Record<string, string | string[] | undefined>;
@@ -149,9 +149,9 @@ function Signed({ paisa }: { paisa: number }) {
 // ---------------------------------------------------------------------------
 
 async function DuesReport({ actor, area, p, buildings = [] }: Props) {
-  const [data, batchList] = await Promise.all([
-    balanceReport(actor, { buildingId: p.building, status: p.status, batchId: p.batch, show: p.show }),
-    listBatches(actor),
+  const [data, facets] = await Promise.all([
+    balanceReport(actor, { buildingId: p.building, status: p.status, hscBatch: p.hsc, show: p.show }),
+    listStudentFacets(actor),
   ]);
   const heads: LedgerHead[] = ["rent", "meal", "baburchi", "service_charge", "advance", "other"];
   const t = data.totals;
@@ -172,14 +172,14 @@ async function DuesReport({ actor, area, p, buildings = [] }: Props) {
           </Select>
         </div>
         <div className="flex flex-col gap-1">
-          <Label htmlFor="batch" className="text-ink-2 text-[12.5px] font-semibold">
-            Batch
+          <Label htmlFor="hsc" className="text-ink-2 text-[12.5px] font-semibold">
+            HSC batch
           </Label>
-          <Select id="batch" name="batch" defaultValue={p.batch ?? ""} className="h-9 w-auto text-[13.5px]">
-            <option value="">All batches</option>
-            {batchList.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
+          <Select id="hsc" name="hsc" defaultValue={p.hsc ?? ""} className="h-9 w-auto text-[13.5px]">
+            <option value="">All HSC batches</option>
+            {facets.hscBatch.map((b) => (
+              <option key={b} value={b}>
+                HSC {b}
               </option>
             ))}
           </Select>
@@ -262,7 +262,7 @@ async function DuesReport({ actor, area, p, buildings = [] }: Props) {
             <CardTitle>Students ({data.rows.length})</CardTitle>
             <CardDescription>Red = the student owes, green minus = the student has credit.</CardDescription>
           </div>
-          <CsvButton p={p} extra={{ building: p.building, status: p.status, batch: p.batch, show: p.show }} />
+          <CsvButton p={p} extra={{ building: p.building, status: p.status, hsc: p.hsc, show: p.show }} />
         </CardHeader>
         <CardContent>
           {data.rows.length === 0 ? (
@@ -297,7 +297,7 @@ async function DuesReport({ actor, area, p, buildings = [] }: Props) {
                         <div className="text-muted text-xs">
                           ID <span className="font-mono">{row.studentCode}</span>
                           {row.status === "left" && ` · left ${row.leftDate}`}
-                          {row.batchName && ` · ${row.batchName}`}
+                          {row.hscBatch && ` · HSC ${row.hscBatch}`}
                         </div>
                       </TableCell>
                       <TableCell className="tabular-nums">

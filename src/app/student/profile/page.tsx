@@ -24,7 +24,6 @@ export default async function StudentProfilePage() {
     ["In this seat since", me.current?.startDate ?? null],
     ["Admission date", me.admissionDate],
     ["Left on", me.leftDate],
-    ["Batch", me.batchName],
   ];
   const personal: [string, string | null][] = [
     ["Name", me.fullName],

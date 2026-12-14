@@ -66,7 +66,6 @@ export const IMPORT_COLUMNS = [
   { key: "classYear", header: "Class / Year", required: false, aliases: ["class", "year", "class year"], help: "" },
   { key: "group", header: "Group", required: false, aliases: [], help: "Science / Commerce / Arts…" },
   { key: "roll", header: "Roll", required: false, aliases: [], help: "" },
-  { key: "batch", header: "Batch", required: false, aliases: ["session"], help: "e.g. 2026" },
   { key: "address", header: "Permanent address", required: false, aliases: ["address"], help: "" },
   { key: "university", header: "University", required: false, aliases: ["varsity"], help: "" },
   { key: "hscBatch", header: "HSC batch", required: false, aliases: ["hsc", "hsc year"], help: "e.g. 2027" },
@@ -172,7 +171,6 @@ export type CleanImportRow = {
   classYear: string | null;
   group: string | null;
   roll: string | null;
-  batch: string | null;
   address: string | null;
   university: string | null;
   hscBatch: string | null;
@@ -273,7 +271,6 @@ export function cleanImportRow(raw: RawImportRow): { row: CleanImportRow | null;
     classYear: text(raw.classYear, 40),
     group: text(raw.group, 40),
     roll: text(raw.roll, 40),
-    batch: text(raw.batch, 40),
     address: text(raw.address, 300),
     university: text(raw.university),
     hscBatch: text(raw.hscBatch, 40),
