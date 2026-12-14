@@ -485,7 +485,7 @@ function MonthByMonth({ r }: { r: StakeholderReport }) {
                 ))}
               </TableRow>
             ))}
-            <TableRow className="bg-surface-3/70 font-bold">
+            <TableRow pin="bottom" className="bg-surface-3/70 font-bold">
               <TableCell>Total</TableCell>
               <TableCell className="text-right tabular-nums">{signed(r.totals.netPaisa)}</TableCell>
               {r.stakeholders.map((s) => (
@@ -648,7 +648,7 @@ function Statement({ r, s }: { r: StakeholderReport; s: Person }) {
                 </TableCell>
               </TableRow>
             ))}
-            <TableRow className="bg-surface-3/70 font-bold">
+            <TableRow pin="bottom" className="bg-surface-3/70 font-bold">
               <TableCell colSpan={3}>Total · left on {formatDate(r.asOf)}</TableCell>
               <TableCell className="text-right tabular-nums">{tk(plus)}</TableCell>
               <TableCell className="text-right tabular-nums">{tk(minus)}</TableCell>

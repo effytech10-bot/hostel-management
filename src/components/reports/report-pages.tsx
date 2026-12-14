@@ -235,6 +235,7 @@ async function DuesReport({ actor, area, p, buildings = [] }: Props) {
                 {[...data.byBuilding, { ...t, buildingCode: "All buildings" }].map((b) => (
                   <TableRow
                     key={b.buildingCode}
+                    pin={b.buildingCode === "All buildings" ? "bottom" : undefined}
                     className={b.buildingCode === "All buildings" ? "bg-surface-2 font-bold" : ""}
                   >
                     <TableCell>{b.buildingCode}</TableCell>

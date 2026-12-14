@@ -135,6 +135,12 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     for highlights on dark surfaces (active menu item, page icon, hero). No brand red anywhere (owner, 14 Dec
     2026); red is only the `bad` colour for dues, losses, errors and cancel.
 
+16. **Tables page themselves** (14 Dec 2026): `TableBody` in `src/components/ui/table.tsx` shows 10 rows per page
+    (20 / 50 / 100 can be picked) once a table has more than 10 rows. Mark total / opening rows with
+    `<TableRow pin="top|bottom">` so they show on every page; `pageSize={0}` turns it off. Rows of other pages are
+    hidden, not removed, so form fields inside them still submit and running balances stay right. Raw `<table>`s
+    (meal entry grid, student meal calendar, paper token, import preview) are not paged on purpose.
+
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.
 

@@ -405,7 +405,7 @@ async function Overview({
                   </TableCell>
                 </TableRow>
               )}
-              <TableRow className="bg-surface-2 font-bold">
+              <TableRow pin="bottom" className="bg-surface-2 font-bold">
                 <TableCell>Total</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {tk(
@@ -916,7 +916,7 @@ async function Cashbook({
           </TableHeader>
           <TableBody>
             {showBalance && (
-              <TableRow className="bg-surface-2 font-semibold">
+              <TableRow pin="top" className="bg-surface-2 font-semibold">
                 <TableCell colSpan={7}>Balance at the start of the month</TableCell>
                 <TableCell className="text-right tabular-nums">{tk(book.openingPaisa)}</TableCell>
               </TableRow>
@@ -959,7 +959,7 @@ async function Cashbook({
                 </TableCell>
               </TableRow>
             )}
-            <TableRow className="bg-surface-2 font-bold">
+            <TableRow pin="bottom" className="bg-surface-2 font-bold">
               <TableCell colSpan={5}>
                 {showBalance ? `Total · balance on ${formatDate(book.asOf)}` : `Total · ${book.rows.length} lines`}
               </TableCell>
