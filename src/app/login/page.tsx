@@ -29,7 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div aria-hidden className="hero-grid absolute inset-0" />
         <div
           aria-hidden
-          className="animate-glow pointer-events-none absolute -top-32 -right-32 size-[460px] rounded-full bg-[radial-gradient(circle,rgba(236,29,35,0.3),transparent_65%)]"
+          className="animate-glow pointer-events-none absolute -top-32 -right-32 size-[460px] rounded-full bg-[radial-gradient(circle,rgba(251,246,238,0.1),transparent_65%)]"
         />
         <div
           aria-hidden
@@ -37,7 +37,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         />
         {/* Palette stripes */}
         <div aria-hidden className="absolute top-0 right-16 flex h-36 gap-2 opacity-90">
-          {["#101418", "#2C3E50", "#EC1D23", "#B08D57", "#FBF6EE"].map((c, i) => (
+          {["#101418", "#2C3E50", "#FFD60A", "#B08D57", "#FBF6EE"].map((c, i) => (
             <span
               key={c}
               className="animate-rise block w-6 rounded-b-[10px] border border-white/10"
@@ -52,7 +52,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
 
         <div className="relative max-w-md">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#dcc9a6]/25 bg-white/[0.05] px-3 py-1 text-[11.5px] font-semibold tracking-[0.12em] text-[#dcc9a6] uppercase">
-            <span className="bg-crimson size-1.5 animate-pulse rounded-full" />
+            <span className="bg-sun size-1.5 animate-pulse rounded-full" />
             Hostel management &amp; accounting
           </p>
           <h1 className="text-[44px] leading-[1.08] font-extrabold tracking-tight">

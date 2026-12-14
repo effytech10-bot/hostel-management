@@ -34,7 +34,7 @@ export function StatementPaper({
       <header className="hero relative overflow-hidden px-5 py-6 text-center text-white sm:py-7">
         <span
           aria-hidden
-          className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-[radial-gradient(circle,rgba(236,29,35,0.22),transparent_65%)]"
+          className="pointer-events-none absolute -top-16 -right-10 size-48 rounded-full bg-[radial-gradient(circle,rgba(251,246,238,0.1),transparent_65%)]"
         />
         <p className="text-[19px] font-extrabold tracking-[0.03em] uppercase sm:text-[24px]">{orgName}</p>
         <p className="mt-1 text-[16px] font-bold sm:text-[19px]">{title}</p>
@@ -42,7 +42,7 @@ export function StatementPaper({
         <p className="mt-1 text-[12.5px] text-white/85 italic">(Amounts in Taka)</p>
         <span
           aria-hidden
-          className="absolute inset-x-0 bottom-0 h-[3px] bg-gradient-to-r from-[#ec1d23] via-[#b08d57] to-[#ec1d23]"
+          className="absolute inset-x-0 bottom-0 h-[3px] bg-gradient-to-r from-[#ffd60a] via-[#b08d57] to-[#ffd60a]"
         />
         <LogoMark className="absolute top-1/2 left-5 hidden size-12 -translate-y-1/2 sm:block" />
       </header>

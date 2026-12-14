@@ -10,14 +10,14 @@ export function HeroArt({ className }: { className?: string }) {
         <path
           className="hero-art-arc"
           d="M40 196a130 130 0 0 1 260 0"
-          stroke="#EC1D23"
+          stroke="#FFD60A"
           strokeWidth="9"
           opacity="0.95"
         />
         <path
           className="hero-art-arc"
           d="M62 196a108 108 0 0 1 216 0"
-          stroke="#FFD43B"
+          stroke="#FBF6EE"
           strokeWidth="9"
           opacity="0.85"
         />

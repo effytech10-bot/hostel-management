@@ -131,8 +131,9 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     `src/components/brand/logo-paths.ts`. Use `LogoBadge` (two lines), `LogoLine` (one line) or `LogoMark` ("রং")
     from `src/components/brand/logo.tsx`, only on dark surfaces. Files for other uses: `public/brand/`
     (transparent PNG + SVG). App icons (`src/app/icon.png`, `apple-icon.png`, `favicon.ico`) put the mark on the
-    night colour. Colours: cream page base, night sidebar, bronze details; the brand red (`crimson` tokens) is
-    only for the active menu item and the page icon, never for losses or errors (those use `bad`).
+    night colour. Colours: cream page base, night sidebar, bronze details, logo yellow (`sun` tokens) and white
+    for highlights on dark surfaces (active menu item, page icon, hero). No brand red anywhere (owner, 14 Dec
+    2026); red is only the `bad` colour for dues, losses, errors and cancel.
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.

@@ -99,7 +99,7 @@ export function NavLinks({ items, orientation }: { items: NavItem[]; orientation
               <span
                 aria-hidden
                 className={cn(
-                  "bg-crimson absolute top-1/2 -left-3 h-6 w-[3px] -translate-y-1/2 rounded-r-full shadow-[0_0_12px_rgba(236,29,35,0.9)] transition-all duration-300",
+                  "bg-sun absolute top-1/2 -left-3 h-6 w-[3px] -translate-y-1/2 rounded-r-full shadow-[0_0_12px_rgba(255,214,10,0.9)] transition-all duration-300",
                   active ? "opacity-100" : "h-0 opacity-0",
                 )}
               />
@@ -109,7 +109,7 @@ export function NavLinks({ items, orientation }: { items: NavItem[]; orientation
                 className={cn(
                   "grid size-8 shrink-0 place-items-center rounded-[10px] transition-all duration-300",
                   active
-                    ? "bg-gradient-to-br from-[#f43a40] via-[#ec1d23] to-[#c8141a] text-white shadow-[0_6px_16px_-6px_rgba(236,29,35,0.9)]"
+                    ? "bg-gradient-to-br from-[#fff59a] via-[#ffe33d] to-[#f2c200] text-[#101418] shadow-[0_6px_16px_-6px_rgba(255,214,10,0.7)]"
                     : "bg-white/[0.05] text-[#fbf6ee]/60 group-hover:bg-white/[0.09] group-hover:text-[#dcc9a6]",
                 )}
               >

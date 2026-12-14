@@ -69,7 +69,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <div className="relative px-5 pt-6 pb-5">
             <Brand />
           </div>
-          <div className="relative mx-5 mb-4 h-px bg-gradient-to-r from-[#ec1d23]/70 via-[#b08d57]/40 to-transparent" />
+          <div className="relative mx-5 mb-4 h-px bg-gradient-to-r from-[#ffd60a]/60 via-white/15 to-transparent" />
           <p className="relative px-6 pb-2 text-[10.5px] font-bold tracking-[0.2em] text-[#dcc9a6]/45 uppercase">
             Menu
           </p>
@@ -100,7 +100,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
               <form action={logoutAction} className="w-full">
                 <button
                   type="submit"
-                  className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-white/[0.06] px-2 py-1.5 text-[12px] font-semibold text-[#fbf6ee]/80 transition-colors hover:bg-[#b02e2e]/85 hover:text-white"
+                  className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-white/[0.06] px-2 py-1.5 text-[12px] font-semibold text-[#fbf6ee]/80 transition-colors hover:bg-white/[0.14] hover:text-white"
                 >
                   <LogOut className="size-3.5" />
                   Log out

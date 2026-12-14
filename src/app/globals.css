@@ -43,10 +43,8 @@
   --color-night-2: var(--night-2);
   --color-sand: var(--sand);
   --color-cream: var(--cream);
-  --color-crimson: var(--crimson);
-  --color-crimson-600: var(--crimson-600);
-  --color-crimson-50: var(--crimson-50);
   --color-sun: var(--sun);
+  --color-sun-600: var(--sun-600);
 
   --color-ok: var(--ok);
   --color-ok-bg: var(--ok-bg);
@@ -101,12 +99,9 @@
   --night-2: #1b232d;
   --sand: #dcc9a6;
   --cream: #fbf6ee;
-  /* Logo colours ("রংধনু ছাত্রাবাস"): brand red and the yellow of the anusvara. Used for brand marks only,
-     never for losses or errors (those stay --bad). */
-  --crimson: #ec1d23;
-  --crimson-600: #c8141a;
-  --crimson-50: #fdeced;
+  /* Logo yellow (the anusvara of "রংধনু"): highlights on dark surfaces only; unreadable on the cream page. */
   --sun: #fff200;
+  --sun-600: #f2c200;
 
   /* The page is cream, never plain white. Cards are a lighter cream on top of it. */
   --bg: #f3ebdf;
@@ -335,7 +330,7 @@
 /* ---------- Page hero (the dark banner at the top of every page) ---------- */
 .hero {
   background:
-    radial-gradient(520px 260px at 92% 0%, rgba(236, 29, 35, 0.26), transparent 70%),
+    radial-gradient(520px 260px at 92% 0%, rgba(251, 246, 238, 0.1), transparent 70%),
     radial-gradient(380px 220px at 70% 120%, rgba(176, 141, 87, 0.22), transparent 70%),
     radial-gradient(420px 240px at 0% 100%, rgba(220, 201, 166, 0.1), transparent 70%),
     linear-gradient(128deg, #101418 0%, #18212b 42%, #2c3e50 100%);
@@ -372,7 +367,7 @@
 /* Night sidebar */
 .sidebar-night {
   background:
-    radial-gradient(260px 180px at 20% 0%, rgba(236, 29, 35, 0.16), transparent 70%),
+    radial-gradient(260px 180px at 20% 0%, rgba(251, 246, 238, 0.06), transparent 70%),
     radial-gradient(300px 260px at 100% 100%, rgba(44, 62, 80, 0.55), transparent 70%),
     linear-gradient(180deg, #121820 0%, #101418 100%);
 }
