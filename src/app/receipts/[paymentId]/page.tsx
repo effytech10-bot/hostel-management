@@ -34,7 +34,9 @@ export default async function ReceiptPage({ params }: { params: Promise<{ paymen
   const boxes = receiptBoxes(r.allocations);
 
   return (
-    <main className="mx-auto max-w-xl p-4 print:max-w-none print:p-0">
+    <main className="mx-auto max-w-[920px] p-4 sm:p-6 print:max-w-none print:p-0">
+      {/* One slip fills the top third of an A4 page, like a page of the receipt book. */}
+      <style>{`@page { size: A4 portrait; margin: 0; }`}</style>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 print:hidden">
         <p className="text-muted-foreground text-[13px]">
           {METHOD_LABEL[payment.method]} · {r.accountName}

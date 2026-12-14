@@ -1,0 +1,260 @@
+/* The hostel's paper money receipt (receipt book slip). One slip = A4 width × one third of A4 height.
+   All sizes are in cqw (1cqw = 1% of the slip width), so the slip looks the same on screen and on paper. */
+.mr-wrap {
+  container-type: inline-size;
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+}
+.mr {
+  --ink: #23263a;
+  --pen: #1f3a93;
+  --serif: var(--rc-serif), "Times New Roman", Times, serif;
+  --sans: var(--rc-sans), Arial, Helvetica, sans-serif;
+  --script: "Monotype Corsiva", var(--rc-script), "Apple Chancery", cursive;
+  --hand: var(--rc-hand), "Segoe Print", cursive;
+  --num: var(--font-plex-mono), "Courier New", monospace;
+  position: relative;
+  aspect-ratio: 210 / 99;
+  overflow: hidden;
+  background: #f4f9f8;
+  color: var(--ink);
+  padding: 3.6cqw 4.2cqw 2.6cqw;
+  display: flex;
+  flex-direction: column;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.06),
+    0 18px 40px -18px rgba(16, 20, 24, 0.35);
+  border-radius: 0.6cqw;
+}
+.mr * {
+  box-sizing: border-box;
+}
+.mr-head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: end;
+  column-gap: 2cqw;
+}
+.mr-brand {
+  align-self: start;
+}
+.mr-title {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: 4.8cqw;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  color: #2b2e45;
+  white-space: nowrap;
+}
+.mr-tag {
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 1.32cqw;
+  text-align: right;
+  margin-top: 0.1cqw;
+  line-height: 1;
+}
+.mr-addr {
+  font-family: var(--serif);
+  font-size: 1.42cqw;
+  margin-top: 0.45cqw;
+  white-space: nowrap;
+}
+.mr-no {
+  text-align: center;
+  font-family: var(--num);
+  font-weight: 600;
+  font-size: 3.1cqw;
+  letter-spacing: 0.08em;
+  color: #2a2d40;
+  line-height: 1;
+  margin-bottom: -0.3cqw;
+}
+.mr-mark {
+  align-self: start;
+  text-align: right;
+}
+.mr-money {
+  font-family: var(--sans);
+  font-style: italic;
+  font-size: 1.55cqw;
+  letter-spacing: 1.75cqw;
+  margin-right: -1.75cqw;
+  line-height: 1;
+  color: #3a3d52;
+  margin-bottom: 0.2cqw;
+}
+.mr-receipt {
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 4.25cqw;
+  line-height: 0.95;
+  letter-spacing: -0.01em;
+  color: #3a3d52;
+}
+.mr-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6cqw;
+}
+.mr-label {
+  font-family: var(--script);
+  font-size: 2.05cqw;
+  line-height: 1;
+  white-space: nowrap;
+}
+.mr-fill {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  height: 2.6cqw;
+  border-bottom: 0.22cqw dotted #555a70;
+}
+.mr-fill > span {
+  position: absolute;
+  left: 1cqw;
+  bottom: 0.15cqw;
+  font-family: var(--hand);
+  font-size: 2.15cqw;
+  line-height: 1;
+  color: var(--pen);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 98%;
+}
+.mr-date {
+  margin-top: 1.1cqw;
+  margin-left: auto;
+  width: 36%;
+}
+.mr-name {
+  margin-top: 0.9cqw;
+}
+.mr-bld {
+  margin-top: 2.2cqw;
+}
+.mr-cat {
+  margin-top: 1.9cqw;
+  align-items: center;
+  gap: 1.1cqw;
+}
+.mr-boxes {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.95fr 1.2fr 1.55fr;
+  gap: 1.1cqw;
+}
+.mr-box {
+  display: flex;
+  height: 3.9cqw;
+  border: 0.16cqw solid #3a3d52;
+}
+.mr-box > b {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 0.55cqw;
+  border-right: 0.16cqw solid #3a3d52;
+  font-family: var(--script);
+  font-weight: 400;
+  font-size: 1.85cqw;
+  white-space: nowrap;
+}
+.mr-box > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--hand);
+  font-size: 2.05cqw;
+  color: var(--pen);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.mr-amt {
+  margin-top: 1.4cqw;
+  align-items: center;
+  gap: 1.1cqw;
+}
+.mr-plain {
+  height: 4.3cqw;
+  border: 0.16cqw solid #3a3d52;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--hand);
+  font-size: 2.3cqw;
+  font-weight: 700;
+  color: var(--pen);
+}
+.mr-foot {
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+.mr-sign {
+  font-family: var(--script);
+  font-size: 1.9cqw;
+  line-height: 1.2;
+  text-align: center;
+}
+.mr-sign::before {
+  content: "";
+  display: block;
+  border-top: 0.22cqw dotted #555a70;
+  margin-bottom: 0.35cqw;
+}
+.mr-sign i {
+  display: block;
+  font-style: normal;
+  font-family: var(--hand);
+  font-size: 2cqw;
+  color: var(--pen);
+  line-height: 1.1;
+  min-height: 2.2cqw;
+}
+.mr-void {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.mr-void span {
+  transform: rotate(-12deg);
+  border: 0.6cqw solid rgba(176, 46, 46, 0.75);
+  color: rgba(176, 46, 46, 0.75);
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 9cqw;
+  padding: 0.5cqw 3cqw;
+  border-radius: 1cqw;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+  .mr-wrap {
+    max-width: none;
+    width: 210mm;
+    margin: 0;
+  }
+  .mr {
+    width: 210mm;
+    height: 99mm;
+    aspect-ratio: auto;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+    border-bottom: 0.3mm dashed #999;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

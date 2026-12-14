@@ -141,6 +141,12 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     hidden, not removed, so form fields inside them still submit and running balances stay right. Raw `<table>`s
     (meal entry grid, student meal calendar, paper token, import preview) are not paged on purpose.
 
+17. **Money receipt = the paper receipt book** (14 Dec 2026, owner's photo): `money-receipt.tsx` + `.css`. One slip is
+    A4 width × one third of A4 height (sizes in `cqw`, so screen and print match); printing puts it on the top
+    third of an A4 page (`@page` set on `/receipts/[id]`). Letterhead (name, "A Safe Home for Notredamians",
+    address and phone) is the `LETTERHEAD` constant. Values are written in pen blue. Do not change the layout
+    unless asked.
+
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.
 
