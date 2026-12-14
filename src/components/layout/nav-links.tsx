@@ -109,7 +109,7 @@ export function NavLinks({ items, orientation }: { items: NavItem[]; orientation
                 className={cn(
                   "grid size-8 shrink-0 place-items-center rounded-[10px] transition-all duration-300",
                   active
-                    ? "bg-gradient-to-br from-[#fff59a] via-[#ffe33d] to-[#f2c200] text-[#101418] shadow-[0_6px_16px_-6px_rgba(255,214,10,0.7)]"
+                    ? "bg-gradient-to-br from-white to-[#ece3d3] text-[#101418] shadow-[0_6px_16px_-8px_rgba(255,255,255,0.45)]"
                     : "bg-white/[0.05] text-[#fbf6ee]/60 group-hover:bg-white/[0.09] group-hover:text-[#dcc9a6]",
                 )}
               >
