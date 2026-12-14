@@ -123,8 +123,9 @@ export const STUDENT_FACETS = ["school", "college", "university", "hscBatch", "h
 export type StudentFacet = (typeof STUDENT_FACETS)[number];
 
 /**
- * The values in use for each filterable profile field (of the students this user can see), A–Z, plus which
- * upazilas belong to which district. Also used as suggestions in the admission and edit forms.
+ * The values in use for each filterable profile field (of the students this user can see), A–Z. School,
+ * college, university and HSC batch filters list these; district and upazila use the full official lists.
+ * Also used as suggestions in the admission and edit forms.
  */
 export async function listStudentFacets(actor: SessionUser) {
   assertStaff(actor);
@@ -144,13 +145,7 @@ export async function listStudentFacets(actor: SessionUser) {
     .where(and(...where));
   const values = (k: StudentFacet) =>
     [...new Set(rows.map((r) => r[k]).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b));
-  const facets = Object.fromEntries(STUDENT_FACETS.map((k) => [k, values(k)])) as Record<StudentFacet, string[]>;
-  const upazilaDistrict = [
-    ...new Map(
-      rows.filter((r) => r.upazila && r.homeDistrict).map((r) => [`${r.homeDistrict}|${r.upazila}`, r]),
-    ).values(),
-  ].map((r) => ({ district: r.homeDistrict!, upazila: r.upazila! }));
-  return { ...facets, upazilaDistrict };
+  return Object.fromEntries(STUDENT_FACETS.map((k) => [k, values(k)])) as Record<StudentFacet, string[]>;
 }
 export type StudentFacets = Awaited<ReturnType<typeof listStudentFacets>>;
 

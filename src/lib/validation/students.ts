@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { normalizeDistrict } from "@/lib/bd-districts";
+import { normalizeUpazila } from "@/lib/bd-upazilas";
 import { normalizeFacebookUrl, normalizeWhatsapp } from "@/lib/social";
 import { dateField, optionalPhone, optionalText, requiredPhone, requiredTaka } from "./fields";
 
@@ -79,15 +80,32 @@ const optionalPassword = z
     return v;
   });
 
-export const admissionSchema = z.object({
-  ...profileFields,
-  seatId: z.uuid({ message: "Choose a seat" }),
-  rent: requiredTaka("monthly rent"),
-  admissionDate: dateField(),
-});
+/** The upazila must be one of the chosen district's upazilas (stored with its official spelling). */
+function homeUpazila<T extends { homeDistrict: string | null; upazila: string | null }>(v: T, ctx: z.RefinementCtx) {
+  if (!v.upazila) return v;
+  if (!v.homeDistrict) {
+    ctx.addIssue({ code: "custom", path: ["upazila"], message: "Choose the home district first" });
+    return z.NEVER;
+  }
+  const upazila = normalizeUpazila(v.homeDistrict, v.upazila);
+  if (!upazila) {
+    ctx.addIssue({ code: "custom", path: ["upazila"], message: `Choose an upazila of ${v.homeDistrict}` });
+    return z.NEVER;
+  }
+  return { ...v, upazila };
+}
+
+export const admissionSchema = z
+  .object({
+    ...profileFields,
+    seatId: z.uuid({ message: "Choose a seat" }),
+    rent: requiredTaka("monthly rent"),
+    admissionDate: dateField(),
+  })
+  .transform(homeUpazila);
 export type AdmissionInput = z.infer<typeof admissionSchema>;
 
-export const updateProfileSchema = z.object({ studentId: z.uuid(), ...profileFields });
+export const updateProfileSchema = z.object({ studentId: z.uuid(), ...profileFields }).transform(homeUpazila);
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
 
 export const transferSchema = z.object({

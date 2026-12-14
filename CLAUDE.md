@@ -165,8 +165,11 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     HSC exam year, not the hostel "Batch"/session), home district (one of the 64 in `src/lib/bd-districts.ts`;
     old spellings like Comilla are accepted), upazila, Facebook link and WhatsApp (`src/lib/social.ts` cleans
     both). They are in the admission/edit forms, the profile, the student's own profile and the Excel import.
-    The student list filters by school, college, university, HSC batch, district and upazila (exact match;
-    the choices are the values in use, from `listStudentFacets`). Facebook and WhatsApp are not filters.
+    District and upazila are always dropdowns (`DistrictUpazilaPicker`): all 64 districts, then only the
+    upazilas of the chosen district (`src/lib/bd-upazilas.ts`, 495 + four city areas, MIT data from
+    bangladesh-geocode); the server checks the upazila belongs to the district. The student list filters by
+    school, college, university, HSC batch (values in use, from `listStudentFacets`) and district → upazila
+    (the full lists). Facebook and WhatsApp are not filters.
     Demo values come from `scripts/demo-data.ts --phase details`.
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)

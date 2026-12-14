@@ -1,7 +1,5 @@
 import { Field } from "@/components/forms/field";
-import { Label } from "@/components/ui/label";
-import { Select } from "@/components/ui/select";
-import { BD_DISTRICTS } from "@/lib/bd-districts";
+import { DistrictUpazilaPicker } from "./district-upazila";
 
 export type ProfileDefaults = {
   fullName?: string;
@@ -25,9 +23,7 @@ export type ProfileDefaults = {
 };
 
 /** Values already used by other students, offered as suggestions while typing. */
-export type ProfileSuggestions = Partial<
-  Record<"school" | "college" | "university" | "hscBatch" | "upazila", string[]>
->;
+export type ProfileSuggestions = Partial<Record<"school" | "college" | "university" | "hscBatch", string[]>>;
 
 function Options({ id, values }: { id: string; values?: string[] }) {
   if (!values?.length) return null;
@@ -52,7 +48,6 @@ export function ProfileFields({
   batches: string[];
   suggestions?: ProfileSuggestions;
 }) {
-  const districtError = errors?.homeDistrict?.[0];
   return (
     <>
       <fieldset className="grid gap-4 sm:grid-cols-2">
@@ -95,25 +90,7 @@ export function ProfileFields({
           defaultValue={d.facebookUrl ?? ""}
           errors={errors}
         />
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="homeDistrict">Home district</Label>
-          <Select
-            id="homeDistrict"
-            name="homeDistrict"
-            defaultValue={d.homeDistrict ?? ""}
-            aria-invalid={districtError ? true : undefined}
-          >
-            <option value="">— Choose —</option>
-            {BD_DISTRICTS.map((x) => (
-              <option key={x} value={x}>
-                {x}
-              </option>
-            ))}
-          </Select>
-          {districtError && <p className="text-bad text-xs">{districtError}</p>}
-        </div>
-        <Field name="upazila" label="Upazila" list="upazila-options" defaultValue={d.upazila ?? ""} errors={errors} />
-        <Options id="upazila-options" values={suggestions.upazila} />
+        <DistrictUpazilaPicker district={d.homeDistrict} upazila={d.upazila} errors={errors} />
         <Field
           name="permanentAddress"
           label="Permanent address"

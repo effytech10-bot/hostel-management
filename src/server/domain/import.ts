@@ -3,6 +3,7 @@
  * The database checks (existing buildings, seats, phones) happen in services/student-import.ts.
  */
 import { normalizeDistrict } from "@/lib/bd-districts";
+import { normalizeUpazila } from "@/lib/bd-upazilas";
 import { isValidDate, type DateString } from "@/lib/dates";
 import { tryParseTaka, type Paisa } from "@/lib/money";
 import { normalizeBdPhone } from "@/lib/phone";
@@ -246,6 +247,10 @@ export function cleanImportRow(raw: RawImportRow): { row: CleanImportRow | null;
   const districtText = text(raw.district, 60);
   const district = normalizeDistrict(districtText);
   if (districtText && !district) errors.push(`Home district "${districtText}" is not one of the 64 districts`);
+  const upazilaText = text(raw.upazila, 80);
+  const upazila = district ? normalizeUpazila(district, upazilaText) : null;
+  if (upazilaText && !districtText) errors.push(`Upazila "${upazilaText}" needs a home district`);
+  else if (upazilaText && district && !upazila) errors.push(`Upazila "${upazilaText}" is not in ${district}`);
   const fbText = text(raw.facebook, 300);
   const facebookUrl = normalizeFacebookUrl(fbText);
   if (facebookUrl === "invalid") errors.push(`Facebook "${fbText}" is not a Facebook link`);
@@ -273,7 +278,7 @@ export function cleanImportRow(raw: RawImportRow): { row: CleanImportRow | null;
     university: text(raw.university),
     hscBatch: text(raw.hscBatch, 40),
     district,
-    upazila: text(raw.upazila, 80),
+    upazila,
     facebookUrl: facebookUrl === "invalid" ? null : facebookUrl,
     whatsapp: whatsapp === "invalid" ? null : whatsapp,
     rentDuePaisa: money("rentDue", "Rent due") ?? 0,

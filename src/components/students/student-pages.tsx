@@ -32,6 +32,7 @@ import { listStudentTokens } from "@/server/services/tokens";
 import { EarlyTokenCard, LatestTokenCard, TokenHistory } from "@/components/tokens/student-token-cards";
 import { AdmissionForm } from "./admission-form";
 import type { SeatOption } from "./seat-picker";
+import { DistrictUpazilaPicker } from "./district-upazila";
 import { EditProfileForm, ResetStudentPasswordForm, TransferForm } from "./student-forms";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,13 +82,6 @@ export async function StudentsListPage({
     listStudentFacets(actor),
   ]);
   const activeFacets = STUDENT_FACETS.filter((k) => filters[k]);
-  // With a district chosen, only its upazilas are offered.
-  const upazilas = filters.homeDistrict
-    ? facets.upazilaDistrict
-        .filter((u) => u.district === filters.homeDistrict)
-        .map((u) => u.upazila)
-        .sort((a, b) => a.localeCompare(b))
-    : facets.upazila;
 
   const pageHref = (page: number) => {
     const params = new URLSearchParams();
@@ -152,8 +146,8 @@ export async function StudentsListPage({
           Search
         </Button>
         <div className="bg-surface border-line col-span-full mt-1 grid gap-2.5 rounded-[14px] border p-3 sm:grid-cols-3 lg:grid-cols-6">
-          {FACET_FILTERS.map((f) => {
-            const values = f.key === "upazila" ? upazilas : facets[f.key];
+          {FACET_FILTERS.filter((f) => f.key !== "homeDistrict" && f.key !== "upazila").map((f) => {
+            const values = facets[f.key];
             const current = filters[f.key];
             return (
               <div key={f.key} className="flex min-w-0 flex-col gap-1">
@@ -177,6 +171,15 @@ export async function StudentsListPage({
               </div>
             );
           })}
+          <DistrictUpazilaPicker
+            key={`${filters.homeDistrict ?? ""}|${filters.upazila ?? ""}`}
+            variant="filter"
+            district={filters.homeDistrict}
+            upazila={filters.upazila}
+            className="gap-1"
+            labelClassName="leading-normal"
+            selectClassName="h-9 w-full min-w-0 text-[13.5px]"
+          />
           {activeFacets.length > 0 && (
             <p className="text-muted col-span-full text-[12.5px]">
               Filtered by{" "}

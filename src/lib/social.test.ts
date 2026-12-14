@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BD_DISTRICTS, normalizeDistrict } from "./bd-districts";
+import { BD_UPAZILAS, normalizeUpazila, upazilasOf } from "./bd-upazilas";
 import { normalizeFacebookUrl, normalizeWhatsapp, whatsappLink } from "./social";
 
 describe("student contact details", () => {
@@ -16,6 +17,17 @@ describe("student contact details", () => {
     expect(normalizeDistrict("Chapai Nawabganj")).toBe("Chapai Nawabganj");
     expect(normalizeDistrict("Atlantis")).toBeNull();
     expect(normalizeDistrict("")).toBeNull();
+  });
+
+  it("every district has its upazilas; names are matched to the district", () => {
+    for (const d of BD_DISTRICTS) expect(BD_UPAZILAS[d].length).toBeGreaterThanOrEqual(3);
+    expect(Object.values(BD_UPAZILAS).reduce((n, l) => n + l.length, 0)).toBe(499);
+    expect(upazilasOf("Cumilla")).toContain("Debidwar");
+    expect(upazilasOf(null)).toEqual([]);
+    expect(normalizeUpazila("Bhola", "char fasson")).toBe("Charfasson");
+    expect(normalizeUpazila("Sylhet", "sylhet")).toBe("Sylhet Sadar");
+    expect(normalizeUpazila("Dhaka", "Dhaka City")).toBe("Dhaka City");
+    expect(normalizeUpazila("Feni", "Debidwar")).toBeNull();
   });
 
   it("facebook links", () => {
