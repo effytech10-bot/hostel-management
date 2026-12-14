@@ -1,6 +1,7 @@
-import { Building2, CalendarDays, KeyRound, LogOut, Rainbow, Sparkles } from "lucide-react";
+import { Building2, CalendarDays, KeyRound, LogOut, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { logoutAction } from "@/app/login/actions";
+import { LogoBadge, LogoLine } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import type { SessionUser } from "@/server/auth/session";
 import { HeroArt } from "./hero-art";
@@ -11,20 +12,14 @@ import { PageCrumbs, PageGlyph } from "./page-meta";
 const ROLE_LABEL = { admin: "Admin", cashier: "Cashier", student: "Student" } as const;
 
 function Brand({ compact = false }: { compact?: boolean }) {
+  if (compact) return <LogoLine className="h-9" />;
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <div
-        className={
-          compact
-            ? "grid size-9 shrink-0 place-items-center rounded-[11px] bg-gradient-to-br from-[#d2b382] via-[#b08d57] to-[#85663a] text-[#101418] shadow-[0_6px_16px_-6px_rgba(176,141,87,0.9)]"
-            : "grid size-11 shrink-0 place-items-center rounded-[14px] bg-gradient-to-br from-[#d2b382] via-[#b08d57] to-[#85663a] text-[#101418] shadow-[0_10px_24px_-8px_rgba(176,141,87,0.9)] ring-1 ring-white/20"
-        }
-      >
-        <Rainbow className={compact ? "size-5" : "size-6"} strokeWidth={2.2} />
-      </div>
+      <LogoBadge className="h-[58px]" />
       <div className="min-w-0">
-        <p className="truncate text-[16px] leading-tight font-extrabold tracking-tight text-[#fbf6ee]">Rangdhanu</p>
-        <p className="truncate text-[10.5px] font-semibold tracking-[0.2em] text-[#dcc9a6]/70 uppercase">
+        <p className="truncate text-[15px] leading-tight font-extrabold tracking-tight text-[#fbf6ee]">Rangdhanu</p>
+        <p className="truncate text-[12px] leading-tight font-semibold text-[#fbf6ee]/80">Chatrabash</p>
+        <p className="mt-1 truncate text-[9.5px] font-semibold tracking-[0.2em] text-[#dcc9a6]/60 uppercase">
           Hostel suite
         </p>
       </div>
@@ -74,7 +69,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <div className="relative px-5 pt-6 pb-5">
             <Brand />
           </div>
-          <div className="relative mx-5 mb-4 h-px bg-gradient-to-r from-[#b08d57]/60 via-white/10 to-transparent" />
+          <div className="relative mx-5 mb-4 h-px bg-gradient-to-r from-[#ec1d23]/70 via-[#b08d57]/40 to-transparent" />
           <p className="relative px-6 pb-2 text-[10.5px] font-bold tracking-[0.2em] text-[#dcc9a6]/45 uppercase">
             Menu
           </p>

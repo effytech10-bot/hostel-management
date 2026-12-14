@@ -34,8 +34,8 @@ export function PageGlyph() {
   const Icon = item ? ICONS[item.icon] : ICONS.dashboard;
   return (
     <span className="relative hidden shrink-0 sm:block">
-      <span aria-hidden className="bg-gold/40 animate-glow absolute inset-0 rounded-[18px] blur-xl" />
-      <span className="relative grid size-[58px] place-items-center rounded-[18px] border border-white/15 bg-gradient-to-br from-[#c7a774] via-[#b08d57] to-[#85663a] text-[#101418] shadow-[0_14px_30px_-12px_rgba(176,141,87,0.9)]">
+      <span aria-hidden className="bg-crimson/40 animate-glow absolute inset-0 rounded-[18px] blur-xl" />
+      <span className="relative grid size-[58px] place-items-center rounded-[18px] border border-white/15 bg-gradient-to-br from-[#f43a40] via-[#ec1d23] to-[#c8141a] text-white shadow-[0_14px_30px_-12px_rgba(236,29,35,0.9)]">
         <Icon className="size-[26px]" strokeWidth={2} />
       </span>
     </span>

@@ -1,9 +1,10 @@
 "use client";
 
-import { Home, KeyRound, LogOut, Rainbow, UtensilsCrossed, User, Wallet } from "lucide-react";
+import { Home, KeyRound, LogOut, UtensilsCrossed, User, Wallet } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { logoutAction } from "@/app/login/actions";
+import { LogoMark } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/server/auth/session";
@@ -34,9 +35,7 @@ export function StudentShell({ user, children }: { user: SessionUser; children: 
         {/* White Top Header (Hostel name + student name/role) */}
         <header className="sidebar-night sticky top-0 z-20 flex items-center justify-between gap-2 px-4 py-3 text-white shadow-[0_8px_24px_-14px_rgba(16,20,24,0.9)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <div className="from-gold to-gold-600 grid size-9 shrink-0 place-items-center rounded-[11px] bg-gradient-to-br text-[#101418]">
-              <Rainbow className="size-5" strokeWidth={2.2} />
-            </div>
+            <LogoMark className="size-10" />
             <div className="min-w-0">
               <b className="block truncate text-[14px] leading-tight font-bold text-white">{user.orgName}</b>
               <span className="mt-0.5 block truncate text-[11.5px] leading-normal text-white/60">

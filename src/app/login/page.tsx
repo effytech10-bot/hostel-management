@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { BarChart3, Rainbow, ReceiptText, ShieldCheck, UtensilsCrossed } from "lucide-react";
+import { BarChart3, ReceiptText, ShieldCheck, UtensilsCrossed } from "lucide-react";
+import { LogoBadge } from "@/components/brand/logo";
 import { HeroArt } from "@/components/layout/hero-art";
 import { homePathFor } from "@/server/auth/roles";
 import { getSessionUser } from "@/server/auth/session";
@@ -28,7 +29,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div aria-hidden className="hero-grid absolute inset-0" />
         <div
           aria-hidden
-          className="animate-glow pointer-events-none absolute -top-32 -right-32 size-[460px] rounded-full bg-[radial-gradient(circle,rgba(176,141,87,0.35),transparent_65%)]"
+          className="animate-glow pointer-events-none absolute -top-32 -right-32 size-[460px] rounded-full bg-[radial-gradient(circle,rgba(236,29,35,0.3),transparent_65%)]"
         />
         <div
           aria-hidden
@@ -36,7 +37,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         />
         {/* Palette stripes */}
         <div aria-hidden className="absolute top-0 right-16 flex h-36 gap-2 opacity-90">
-          {["#101418", "#2C3E50", "#B08D57", "#DCC9A6", "#FBF6EE"].map((c, i) => (
+          {["#101418", "#2C3E50", "#EC1D23", "#B08D57", "#FBF6EE"].map((c, i) => (
             <span
               key={c}
               className="animate-rise block w-6 rounded-b-[10px] border border-white/10"
@@ -45,19 +46,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           ))}
         </div>
 
-        <div className="relative flex items-center gap-3">
-          <div className="grid size-12 place-items-center rounded-[15px] bg-gradient-to-br from-[#d2b382] via-[#b08d57] to-[#85663a] text-[#101418] shadow-[0_12px_30px_-10px_rgba(176,141,87,0.95)] ring-1 ring-white/20">
-            <Rainbow className="size-6" strokeWidth={2.2} />
-          </div>
-          <div>
-            <p className="text-[18px] font-extrabold tracking-tight">Rangdhanu</p>
-            <p className="text-[11px] font-semibold tracking-[0.2em] text-[#dcc9a6]/70 uppercase">Hostel suite</p>
-          </div>
+        <div className="relative">
+          <LogoBadge className="animate-pop h-[104px] shadow-[0_24px_50px_-18px_rgba(236,29,35,0.9)]" />
         </div>
 
         <div className="relative max-w-md">
           <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-[#dcc9a6]/25 bg-white/[0.05] px-3 py-1 text-[11.5px] font-semibold tracking-[0.12em] text-[#dcc9a6] uppercase">
-            <span className="size-1.5 animate-pulse rounded-full bg-[#b08d57]" />
+            <span className="bg-crimson size-1.5 animate-pulse rounded-full" />
             Hostel management &amp; accounting
           </p>
           <h1 className="text-[44px] leading-[1.08] font-extrabold tracking-tight">
@@ -66,7 +61,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
               Chatrabash
             </span>
           </h1>
-          <p className="font-bangla mt-2 text-[21px] font-semibold text-[#fbf6ee]/80">রংধনু ছাত্রাবাস</p>
           <ul className="stagger mt-8 flex flex-col gap-3">
             {POINTS.map(({ icon: Icon, text }) => (
               <li
@@ -95,13 +89,11 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           className="pointer-events-none absolute -top-24 -right-24 size-80 rounded-full bg-[radial-gradient(circle,rgba(176,141,87,0.18),transparent_65%)]"
         />
         <div className="animate-rise relative w-full max-w-[410px]">
-          <div className="hero relative mb-8 flex items-center gap-3 overflow-hidden rounded-[20px] p-4 lg:hidden">
-            <div className="grid size-11 place-items-center rounded-[13px] bg-gradient-to-br from-[#d2b382] via-[#b08d57] to-[#85663a] text-[#101418]">
-              <Rainbow className="size-6" strokeWidth={2.2} />
-            </div>
+          <div className="mb-8 flex items-center gap-4 lg:hidden">
+            <LogoBadge className="h-[72px]" />
             <div>
-              <p className="text-[17px] font-extrabold tracking-tight text-[#fbf6ee]">Rangdhanu Chatrabash</p>
-              <p className="font-bangla text-[13px] text-[#dcc9a6]">রংধনু ছাত্রাবাস</p>
+              <p className="text-head text-[17px] leading-tight font-extrabold tracking-tight">Rangdhanu Chatrabash</p>
+              <p className="text-muted-foreground mt-0.5 text-[12.5px]">Hostel management &amp; accounting</p>
             </div>
           </div>
           <span aria-hidden className="gold-rule mb-3 block h-[3px] w-12 rounded-full" />

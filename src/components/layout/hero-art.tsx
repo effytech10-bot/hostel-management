@@ -7,16 +7,22 @@ export function HeroArt({ className }: { className?: string }) {
     <svg aria-hidden viewBox="0 0 340 200" fill="none" className={className}>
       {/* Rainbow arcs, drawn in one after another */}
       <g strokeLinecap="round">
-        <path className="hero-art-arc" d="M40 196a130 130 0 0 1 260 0" stroke="#B08D57" strokeWidth="9" opacity="0.9" />
+        <path
+          className="hero-art-arc"
+          d="M40 196a130 130 0 0 1 260 0"
+          stroke="#EC1D23"
+          strokeWidth="9"
+          opacity="0.95"
+        />
         <path
           className="hero-art-arc"
           d="M62 196a108 108 0 0 1 216 0"
-          stroke="#DCC9A6"
+          stroke="#FFD43B"
           strokeWidth="9"
-          opacity="0.75"
+          opacity="0.85"
         />
-        <path className="hero-art-arc" d="M84 196a86 86 0 0 1 172 0" stroke="#FBF6EE" strokeWidth="9" opacity="0.28" />
-        <path className="hero-art-arc" d="M106 196a64 64 0 0 1 128 0" stroke="#B08D57" strokeWidth="9" opacity="0.45" />
+        <path className="hero-art-arc" d="M84 196a86 86 0 0 1 172 0" stroke="#DCC9A6" strokeWidth="9" opacity="0.55" />
+        <path className="hero-art-arc" d="M106 196a64 64 0 0 1 128 0" stroke="#B08D57" strokeWidth="9" opacity="0.6" />
       </g>
       {/* Skyline */}
       <g stroke="#FBF6EE" strokeOpacity="0.38" strokeWidth="1.6" strokeLinejoin="round">

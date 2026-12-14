@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Hind_Siliguri, IBM_Plex_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
@@ -24,9 +24,13 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Rangdhanu Hostel", template: "%s · Rangdhanu Hostel" },
+  title: { default: "রংধনু ছাত্রাবাস · Rangdhanu Hostel", template: "%s · Rangdhanu Hostel" },
   description: "Hostel management and accounting for Rangdhanu Chatrabash",
+  applicationName: "Rangdhanu Hostel",
 };
+
+/** Phone browser bar in the colour of the top bar. */
+export const viewport: Viewport = { themeColor: "#101418" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

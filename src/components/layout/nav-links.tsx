@@ -88,7 +88,7 @@ export function NavLinks({ items, orientation }: { items: NavItem[]; orientation
               base,
               vertical
                 ? active
-                  ? "bg-gradient-to-r from-[#b08d57]/30 via-[#b08d57]/12 to-transparent font-semibold text-[#fbf6ee] shadow-[inset_0_0_0_1px_rgba(220,201,166,0.14)]"
+                  ? "bg-gradient-to-r from-white/[0.1] via-white/[0.05] to-transparent font-semibold text-[#fbf6ee] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]"
                   : "font-medium text-[#fbf6ee]/62 hover:translate-x-1 hover:bg-white/[0.05] hover:text-[#fbf6ee]"
                 : active
                   ? "from-brand to-night border border-transparent bg-gradient-to-b font-semibold text-[#fbf6ee] shadow-[0_8px_18px_-10px_rgba(16,20,24,0.9)]"
@@ -99,7 +99,7 @@ export function NavLinks({ items, orientation }: { items: NavItem[]; orientation
               <span
                 aria-hidden
                 className={cn(
-                  "bg-gold absolute top-1/2 -left-3 h-6 w-[3px] -translate-y-1/2 rounded-r-full shadow-[0_0_12px_rgba(176,141,87,0.9)] transition-all duration-300",
+                  "bg-crimson absolute top-1/2 -left-3 h-6 w-[3px] -translate-y-1/2 rounded-r-full shadow-[0_0_12px_rgba(236,29,35,0.9)] transition-all duration-300",
                   active ? "opacity-100" : "h-0 opacity-0",
                 )}
               />
@@ -109,7 +109,7 @@ export function NavLinks({ items, orientation }: { items: NavItem[]; orientation
                 className={cn(
                   "grid size-8 shrink-0 place-items-center rounded-[10px] transition-all duration-300",
                   active
-                    ? "bg-gradient-to-br from-[#c7a774] to-[#85663a] text-[#101418] shadow-[0_6px_16px_-6px_rgba(176,141,87,0.9)]"
+                    ? "bg-gradient-to-br from-[#f43a40] via-[#ec1d23] to-[#c8141a] text-white shadow-[0_6px_16px_-6px_rgba(236,29,35,0.9)]"
                     : "bg-white/[0.05] text-[#fbf6ee]/60 group-hover:bg-white/[0.09] group-hover:text-[#dcc9a6]",
                 )}
               >
