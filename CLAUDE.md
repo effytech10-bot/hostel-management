@@ -101,7 +101,18 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       cash-bKash-bank balances), Cash book (every transaction, filters: account / kept in / type; `getCashbookDetail`), Income statement (Actual = cash in/out, default; Theoretical = earned/spent), Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
       Meal card compares expected meals with meals eaten; Rent card compares rent charged with rent received.
     - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: three accounts = cash + bKash + bank + Waste. Migrations 0013, 0014.
-    - Expenses & owner money is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
+    - Expenses & transfers is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
+    - **Stakeholders** (14 Dec 2026, migration 0015, applied on live): `stakeholders` table (name, `share_bp` basis
+      points, `sort_order`); Settings → Stakeholders saves the whole list, the last one is always 100% minus the
+      others. Each month's **Actual** net income (all accounts: students' payments − refunds − expenses, see
+      `actualNetByMonth`) is split by the shares (`domain/stakeholders.ts` `splitByShares`, last one takes the
+      rounding). Money a stakeholder takes / puts back is a `stakeholder_withdraw` / `stakeholder_deposit` row
+      (fund NULL, `stakeholder_id`), like a transfer between a cash box and the stakeholder: the three accounts do
+      not change, the cash book shows it. Checks now: 3 accounts = cash + bKash + bank + Waste + money with
+      stakeholders; the balance sheet lowers equity by the stakeholders' drawings. Page `/admin/stakeholders`
+      (`components/stakeholders/`, `services/stakeholders.ts`). The old "Owner took / put money" options are gone
+      from the form (validation only accepts `expense`); old owner rows still count. The demo's owner rows were
+      turned into stakeholder money (`scripts/demo-data.ts --phase stakeholders`).
     - Profit: Rent = rent charged, Meal = meals eaten × rate (not the deposit), Service = service + other
       charges. Advance is the student's money, never income. Owner took / put money changes balance, not profit.
     - Two checks shown on screen must always hold: the 3 accounts = cash + bKash + bank, and

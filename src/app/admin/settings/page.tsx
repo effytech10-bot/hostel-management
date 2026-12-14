@@ -13,10 +13,12 @@ import { db } from "@/server/db/client";
 import { earliestEditablePeriod, getEffectiveRates, listRateHistory, SUGGESTED_RATES } from "@/server/services/rates";
 import { getMealCutoffHour, getPaymentOrder } from "@/server/services/org-settings";
 import { listPaymentAccounts } from "@/server/services/payments";
+import { listStakeholders } from "@/server/services/stakeholders";
 import { MealCutoffForm } from "./meal-cutoff-form";
 import { PaymentAccounts } from "./payment-accounts";
 import { PaymentOrderForm } from "./payment-order-form";
 import { RatesForm } from "./rates-form";
+import { StakeholdersForm } from "./stakeholders-form";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -25,12 +27,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { month } = await searchParams;
   const period = month && isValidPeriod(month) ? month : currentPeriod();
 
-  const [effective, history, accounts, cutoffHour, paymentOrder] = await Promise.all([
+  const [effective, history, accounts, cutoffHour, paymentOrder, people] = await Promise.all([
     getEffectiveRates(db(), actor.orgId, period),
     listRateHistory(actor),
     listPaymentAccounts(actor, { includeInactive: true }),
     getMealCutoffHour(db(), actor.orgId),
     getPaymentOrder(db(), actor.orgId),
+    listStakeholders(actor),
   ]);
   const locked = period < earliestEditablePeriod();
   const hasOwnRow = effective?.fromPeriod === period;
@@ -44,7 +47,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <Link href={`/admin/settings?month=${addMonths(period, -1)}`}>← {formatPeriod(addMonths(period, -1))}</Link>
         </Button>
         <form method="get" className="flex items-center gap-2">
-          <Input type="month" name="month" defaultValue={period} className="w-auto h-9 text-[13.5px]" />
+          <Input type="month" name="month" defaultValue={period} className="h-9 w-auto text-[13.5px]" />
           <Button type="submit" variant="outline" size="sm" className="h-9">
             Open
           </Button>
@@ -84,7 +87,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </CardHeader>
         <CardContent>
           {history.length === 0 ? (
-            <p className="text-muted text-sm py-4">Nothing saved yet.</p>
+            <p className="text-muted py-4 text-sm">Nothing saved yet.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -103,7 +106,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                 {history.map((r) => (
                   <TableRow key={r.id}>
                     <TableCell>
-                      <Link href={`/admin/settings?month=${r.period}`} className="text-brand font-medium hover:underline">
+                      <Link
+                        href={`/admin/settings?month=${r.period}`}
+                        className="text-brand font-medium hover:underline"
+                      >
                         {formatPeriod(r.period)}
                       </Link>
                     </TableCell>
@@ -166,6 +172,25 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               isActive: a.isActive,
             }))}
           />
+        </CardContent>
+      </Card>
+
+      <Card id="stakeholders" className="mt-6 scroll-mt-24">
+        <CardHeader>
+          <div>
+            <CardTitle>Stakeholders</CardTitle>
+            <CardDescription>
+              The people who share the hostel&apos;s money. Each month&apos;s actual net income is split by these
+              percentages. The last one is always what is left of 100%. Money they take is saved on the{" "}
+              <Link href="/admin/stakeholders" className="text-gold-600 font-semibold hover:underline">
+                Stakeholders
+              </Link>{" "}
+              page.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <StakeholdersForm stakeholders={people} />
         </CardContent>
       </Card>
     </>

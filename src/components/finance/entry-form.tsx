@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { createFinanceEntryAction, createTransferAction, type EntryState } from "@/app/_actions/finance";
 import { voidFinanceEntryAction } from "@/app/_actions/finance";
@@ -15,23 +16,13 @@ import { METHOD_LABEL } from "@/lib/validation/payments";
 import { FUND_LABEL, FUNDS, type Fund } from "@/server/domain/finance";
 import type { ActionState } from "@/server/errors";
 
-type Kind = "expense" | "transfer" | "owner_withdraw" | "owner_deposit";
+type Kind = "expense" | "transfer";
 const KINDS: { key: Kind; label: string; hint: string }[] = [
   { key: "expense", label: "Expense", hint: "Money spent: bazar, salary, house rent, bills…" },
   {
     key: "transfer",
     label: "Transfer",
     hint: "Money moved between cash, bKash and bank, e.g. bKash cashed out and handed over as cash. Not an expense; if less arrived, the difference goes to Waste.",
-  },
-  {
-    key: "owner_withdraw",
-    label: "Owner took money",
-    hint: "Not an expense. Profit stays the same; the balance goes down.",
-  },
-  {
-    key: "owner_deposit",
-    label: "Owner put money in",
-    hint: "Not income. Profit stays the same; the balance goes up.",
   },
 ];
 
@@ -99,6 +90,13 @@ export function EntryForm({
         ))}
       </div>
       <p className="text-muted-foreground -mt-1.5 text-[12px]">{KINDS.find((k) => k.key === kind)!.hint}</p>
+      <p className="border-line bg-surface-2 text-ink-2 -mt-1 rounded-[10px] border px-3 py-2 text-[12px]">
+        Money a stakeholder takes out or puts in is saved on the{" "}
+        <Link href="/admin/stakeholders" className="text-gold-600 font-semibold hover:underline">
+          Stakeholders
+        </Link>{" "}
+        page.
+      </p>
 
       {kind === "transfer" ? (
         <TransferForm accounts={accounts} />
@@ -160,7 +158,7 @@ export function EntryForm({
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="f-accountId" className={labelClass}>
-                {kind === "owner_deposit" ? "Put into" : "Paid from"}
+                Paid from
               </Label>
               <Select id="f-accountId" name="accountId" defaultValue={accounts.find((a) => a.method === "cash")?.id}>
                 {accounts.map((a) => (

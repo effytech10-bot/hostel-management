@@ -6,6 +6,8 @@ import { formatDate, formatPeriod, periodEnd, type Period } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/server/auth/session";
 import { FUND_COLOR, FUND_LABEL, FUNDS, type Fund } from "@/server/domain/finance";
+import { formatPercent } from "@/server/domain/stakeholders";
+import { stakeholderSharesFor } from "@/server/services/stakeholders";
 import type { StatementLine } from "@/server/domain/income-statement";
 import { METHOD_LABEL } from "@/lib/validation/payments";
 import {
@@ -99,9 +101,10 @@ export async function IncomeStatementView({
   basis: StatementBasis;
   href: (p: { acct?: StatementAccount; scope?: StatementScope; basis?: StatementBasis }) => string;
 }) {
-  const [s, cash] = await Promise.all([
+  const [s, cash, shares] = await Promise.all([
     basis === "theoretical" ? getIncomeStatement(actor, period) : null,
     basis === "actual" ? getCashStatement(actor, period, scope) : null,
+    basis === "actual" && account === "all" ? stakeholderSharesFor(actor, period, scope) : null,
   ]);
   const asOf = (s?.asOf ?? cash?.asOf)!;
   const accountName = STATEMENT_ACCOUNTS.find((a) => a.key === account)!.label;
@@ -194,7 +197,14 @@ export async function IncomeStatementView({
       </div>
 
       {cash ? (
-        <ActualStatement cash={cash} account={account} orgName={actor.orgName} accountName={accountName} when={when} />
+        <ActualStatement
+          cash={cash}
+          account={account}
+          orgName={actor.orgName}
+          accountName={accountName}
+          when={when}
+          shares={shares}
+        />
       ) : (
         <TheoreticalStatement
           s={s!}
@@ -257,12 +267,14 @@ function ActualStatement({
   orgName,
   accountName,
   when,
+  shares,
 }: {
   cash: CashStatement;
   account: StatementAccount;
   orgName: string;
   accountName: string;
   when: string;
+  shares: Awaited<ReturnType<typeof stakeholderSharesFor>>;
 }) {
   const all = account === "all";
   const accounts = all ? cash.accounts : cash.accounts.filter((a) => a.fund === account);
@@ -303,8 +315,24 @@ function ActualStatement({
           },
         ]
       : []),
+    ...(cash.stakeholders.closingPaisa !== 0
+      ? [
+          {
+            key: "stakeholders",
+            label: "With stakeholders",
+            note: "taken out minus put back",
+            paisa: cash.stakeholders.closingPaisa,
+          },
+        ]
+      : []),
   ];
   const sum = (rows: StatementRow[]) => rows.reduce((t, r) => t + r.paisa, 0);
+  const shareRows: StatementRow[] = (shares ?? []).map((s) => ({
+    key: `sh-${s.id}`,
+    label: s.name,
+    note: formatPercent(s.shareBp),
+    paisa: s.paisa,
+  }));
 
   return (
     <>
@@ -320,6 +348,14 @@ function ActualStatement({
         <div className="h-2" />
         <Total label={net >= 0 ? "Net income" : "Net loss"} paisa={net} line="double" />
 
+        {all && shareRows.length > 0 && (
+          <>
+            <Section>{net >= 0 ? "Net income shared by stakeholders" : "Net loss shared by stakeholders"}</Section>
+            <Lines rows={shareRows} empty="No stakeholders" deep />
+            <Total label="Total shared" paisa={sum(shareRows)} sub line="double" />
+          </>
+        )}
+
         {all && (
           <>
             <Section>Where the money is now</Section>
@@ -332,6 +368,12 @@ function ActualStatement({
           </>
         )}
       </StatementPaper>
+      {all && shareRows.length > 0 && sum(shareRows) !== net && (
+        <Note variant="bad" className="mx-auto w-full max-w-[860px]">
+          The stakeholders&apos; shares and the net income differ by {amt(Math.abs(sum(shareRows) - net))}. Tell the
+          developer.
+        </Note>
+      )}
       {all && sum(byAccount) !== sum(keptIn) && (
         <Note variant="bad" className="mx-auto w-full max-w-[860px]">
           The accounts and the places money is kept differ by {amt(Math.abs(sum(byAccount) - sum(keptIn)))}. Tell the
@@ -341,8 +383,9 @@ function ActualStatement({
       <p className="text-muted-foreground mx-auto w-full max-w-[860px] text-[12px] leading-relaxed">
         Actual: only money that really moved. Students&apos; payments count when they are paid, whatever bill they were
         for; advance and meal deposits are included because the money came in. Transfers between cash, bKash and bank
-        are not money in or out; what did not arrive goes to Waste, which no account pays. Amounts in brackets are
-        negative.
+        are not money in or out; what did not arrive goes to Waste, which no account pays. The net income of all
+        accounts is shared by the stakeholders&apos; percentages (Settings → Stakeholders); money they take out is not
+        an expense. Amounts in brackets are negative.
       </p>
     </>
   );

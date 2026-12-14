@@ -4,6 +4,7 @@ import {
   check,
   date,
   index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -43,6 +44,29 @@ export const expenseCategories = pgTable(
 ).enableRLS();
 
 /**
+ * The people who share the hostel's profit, each with a percentage (stored in basis points: 3334 = 33.34%).
+ * All shares of an org add up to 10000; the last stakeholder (by sort_order) always takes what is left.
+ * Each month's actual net income (money in − money out of the three accounts) is split by these shares.
+ */
+export const stakeholders = pgTable(
+  "stakeholders",
+  {
+    id: id(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    shareBp: integer("share_bp").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("stakeholders_org_name_uq").on(t.orgId, sql`lower(${t.name})`),
+    check("stakeholders_share_bp", sql`${t.shareBp} >= 0 AND ${t.shareBp} <= 10000`),
+  ],
+).enableRLS();
+
+/**
  * expense        = money spent (bazar, salary, house rent...)
  * owner_withdraw = the owner took money out (not an expense: profit is not changed)
  * owner_deposit  = the owner put money in (not income)
@@ -51,6 +75,9 @@ export const expenseCategories = pgTable(
  *   (fund is NULL): only where the money is kept changes.
  * transfer_waste = what did not arrive (a bKash cash-out fee): it left the first cash box and went to "Waste".
  *   Also fund NULL: the three accounts do not pay it, it is only counted as money that is gone.
+ * stakeholder_withdraw / stakeholder_deposit = a stakeholder took money out of a cash box / bKash / bank, or
+ *   put money in. Like a transfer to / from the stakeholder: fund NULL (none of the three accounts changes),
+ *   stakeholder_id set. Taken money is set against the stakeholder's share of the net income.
  */
 export const financeEntryKinds = [
   "expense",
@@ -59,8 +86,13 @@ export const financeEntryKinds = [
   "transfer_out",
   "transfer_in",
   "transfer_waste",
+  "stakeholder_withdraw",
+  "stakeholder_deposit",
 ] as const;
 export const TRANSFER_KINDS = ["transfer_out", "transfer_in", "transfer_waste"] as const;
+export const STAKEHOLDER_KINDS = ["stakeholder_withdraw", "stakeholder_deposit"] as const;
+/** Entries that belong to none of the three accounts (fund NULL). */
+export const NO_FUND_KINDS = [...TRANSFER_KINDS, ...STAKEHOLDER_KINDS] as const;
 export type FinanceEntryKind = (typeof financeEntryKinds)[number];
 export const financeEntryKind = pgEnum("finance_entry_kind", financeEntryKinds);
 
@@ -78,7 +110,7 @@ export const financeEntries = pgTable(
       .notNull()
       .references(() => organizations.id, { onDelete: "restrict" }),
     kind: financeEntryKind("kind").notNull(),
-    /** NULL only on transfer rows (see above). */
+    /** NULL only on transfer and stakeholder rows (see above). */
     fund: fund("fund"),
     /** Where the money physically came from / went to: cash box, bKash, bank. */
     accountId: uuid("account_id")
@@ -96,6 +128,8 @@ export const financeEntries = pgTable(
     requestId: uuid("request_id"),
     /** The rows of one transfer (out, in, and the waste if any) share this id. */
     transferId: uuid("transfer_id"),
+    /** Set only on stakeholder_withdraw / stakeholder_deposit rows. */
+    stakeholderId: uuid("stakeholder_id").references(() => stakeholders.id, { onDelete: "restrict" }),
     reversesId: uuid("reverses_id").references((): AnyPgColumn => financeEntries.id, { onDelete: "restrict" }),
     createdBy: uuid("created_by").references(() => memberships.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -125,10 +159,18 @@ export const financeEntries = pgTable(
     // Compared as text: a new enum value cannot be used in the migration that adds it.
     check(
       "finance_entries_transfer_fund",
-      sql`(${t.kind}::text in ('transfer_out', 'transfer_in', 'transfer_waste')) = (${t.fund} IS NULL)`,
+      sql`(${t.kind}::text in ('transfer_out', 'transfer_in', 'transfer_waste', 'stakeholder_withdraw', 'stakeholder_deposit')) = (${t.fund} IS NULL)`,
     ),
+    check(
+      "finance_entries_stakeholder",
+      sql`(${t.kind}::text in ('stakeholder_withdraw', 'stakeholder_deposit')) = (${t.stakeholderId} IS NOT NULL)`,
+    ),
+    index("finance_entries_stakeholder_idx")
+      .on(t.stakeholderId)
+      .where(sql`${t.stakeholderId} IS NOT NULL`),
   ],
 ).enableRLS();
 
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type FinanceEntry = typeof financeEntries.$inferSelect;
+export type Stakeholder = typeof stakeholders.$inferSelect;

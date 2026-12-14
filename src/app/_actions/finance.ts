@@ -26,7 +26,8 @@ export async function voidFinanceEntryAction(_prev: ActionState, formData: FormD
   if (!state.ok) return state;
   revalidatePath("/admin/finance");
   revalidatePath("/admin/expenses");
-  return { ok: true, message: "Cancelled. The money is back in the account." };
+  revalidatePath("/admin/stakeholders");
+  return { ok: true, message: "Cancelled. The money is back where it was." };
 }
 
 export async function createTransferAction(_prev: EntryState, formData: FormData): Promise<EntryState> {

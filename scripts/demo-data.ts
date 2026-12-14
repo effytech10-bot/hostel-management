@@ -6,6 +6,8 @@
  *   npx tsx --conditions=react-server scripts/demo-data.ts --phase setup
  *   npx tsx --conditions=react-server scripts/demo-data.ts --phase run --from 2026-08-01 --to 2026-08-15
  *   (repeat "run" with later windows; each window takes the events with dates inside it)
+ *   npx tsx ... scripts/demo-data.ts --phase stakeholders
+ *   (adds the stakeholders to a demo built before they existed: old owner money becomes stakeholder money)
  *
  * Only ever touches the demo org. Never run it against anything else.
  */
@@ -623,6 +625,41 @@ const ACCOUNTS = [
 ] as const;
 type AccountKey = (typeof ACCOUNTS)[number]["key"];
 
+/** Who shares the profit (the last one's share is whatever is left of 100%). */
+const STAKEHOLDERS = [
+  { name: "Nayan", percent: "33.34" },
+  { name: "X", percent: "33.33" },
+  { name: "Y", percent: "" },
+] as const;
+type StakeholderName = (typeof STAKEHOLDERS)[number]["name"];
+/** The owner's month-end withdrawals, in turn (they were "owner took profit" before stakeholders existed). */
+const MONTH_END_TAKERS: StakeholderName[] = ["Nayan", "X", "Y", "Nayan"];
+/** Other money the stakeholders took or put back. */
+const STAKEHOLDER_MOVES: {
+  date: string;
+  who: StakeholderName;
+  kind: "stakeholder_withdraw" | "stakeholder_deposit";
+  amount: number;
+  acc: AccountKey;
+  note: string;
+}[] = [
+  { date: "2026-08-31", who: "X", kind: "stakeholder_withdraw", amount: 15000, acc: "bkash", note: "August share" },
+  { date: "2026-08-31", who: "Y", kind: "stakeholder_withdraw", amount: 15000, acc: "bkash", note: "August share" },
+  { date: "2026-09-30", who: "Y", kind: "stakeholder_withdraw", amount: 10000, acc: "bkash", note: "" },
+  { date: "2026-10-31", who: "X", kind: "stakeholder_withdraw", amount: 10000, acc: "cash", note: "" },
+  { date: "2026-11-30", who: "X", kind: "stakeholder_withdraw", amount: 15000, acc: "bkash", note: "November share" },
+  { date: "2026-11-30", who: "Y", kind: "stakeholder_withdraw", amount: 15000, acc: "cash", note: "November share" },
+  {
+    date: "2026-12-08",
+    who: "Y",
+    kind: "stakeholder_deposit",
+    amount: 5000,
+    acc: "cash",
+    note: "Gave back extra taken",
+  },
+  { date: "2026-12-12", who: "Nayan", kind: "stakeholder_withdraw", amount: 10000, acc: "cash", note: "" },
+];
+
 // ---------------------------------------------------------------------------
 // Runtime
 // ---------------------------------------------------------------------------
@@ -653,6 +690,8 @@ async function main() {
       await setup(sql, orgId, org.name);
     } else if (values.phase === "run") {
       await run(sql, orgId, org.name, values.from ?? START, values.to ?? TODAY);
+    } else if (values.phase === "stakeholders") {
+      await stakeholdersPhase(sql, orgId, org.name);
     } else if (values.phase === "summary") {
       await summary(sql, orgId);
       if (values.to) {
@@ -672,11 +711,11 @@ async function main() {
           "waste",
           tk(o.totals.wastePaisa),
           "check",
-          o.totals.accountsPaisa === o.totals.inHandPaisa + o.totals.wastePaisa,
+          o.totals.accountsPaisa === o.totals.inHandPaisa + o.totals.wastePaisa + o.totals.stakeholdersPaisa,
         );
       }
     } else {
-      throw new Error("--phase wipe | setup | run | summary");
+      throw new Error("--phase wipe | setup | run | stakeholders | summary");
     }
   } finally {
     await sql.end();
@@ -692,6 +731,7 @@ async function wipe(sql: Sql, supabase: SupabaseClient, orgId: string) {
     await del(`delete from audit_logs where org_id = $1`);
     await del(`delete from finance_entries where org_id = $1 and reverses_id is not null`);
     await del(`delete from finance_entries where org_id = $1`);
+    await del(`delete from stakeholders where org_id = $1`);
     await del(`delete from payments where org_id = $1`);
     await del(`delete from refunds where org_id = $1`);
     await del(`delete from ledger_entries where org_id = $1`);
@@ -821,8 +861,77 @@ async function setup(sql: Sql, orgId: string, orgName: string) {
   ] as const)
     await bulkCreateRooms(admin, bulkRoomsSchema.parse({ buildingId: b, from, to, seats: "A,B", defaultRent: rent }));
   await setCashierBuildings(admin, { membershipId: cashier.membershipId, buildingIds: [b178, b187] });
+  await saveDemoStakeholders(admin);
   await stamp(sql, orgId, since, new RealDate(nowMs));
-  console.log("Setup done: 4 money accounts, rates, 2 buildings, 28 seats.");
+  console.log("Setup done: 4 money accounts, rates, 2 buildings, 28 seats, 3 stakeholders.");
+}
+
+async function saveDemoStakeholders(admin: Awaited<ReturnType<typeof actors>>["admin"]) {
+  const { saveStakeholders } = await import("@/server/services/stakeholders");
+  const { stakeholdersSchema } = await import("@/lib/validation/stakeholders");
+  await saveStakeholders(
+    admin,
+    stakeholdersSchema.parse({ rows: JSON.stringify(STAKEHOLDERS.map((s) => ({ id: null, ...s }))) }),
+  );
+}
+
+async function stakeholderMove(c: Ctx, m: (typeof STAKEHOLDER_MOVES)[number]) {
+  const [who] = await c.sql`select id from stakeholders where org_id = ${c.orgId} and name = ${m.who}`;
+  await c.stakeholders.createStakeholderEntry(
+    c.admin,
+    c.v.stakeholders.stakeholderEntrySchema.parse({
+      requestId: randomUUID(),
+      kind: m.kind,
+      stakeholderId: who.id,
+      accountId: c.accountId(m.acc),
+      amount: String(m.amount),
+      entryDate: m.date,
+      note: m.note,
+    }),
+  );
+}
+
+/**
+ * For a demo built before stakeholders existed: add the three stakeholders, turn the old owner money into
+ * stakeholder money (same vouchers, dates and cash boxes) and add the other stakeholder moves. Safe to re-run.
+ */
+async function stakeholdersPhase(sql: Sql, orgId: string, orgName: string) {
+  const c = await context(sql, orgId, orgName);
+  const [{ n }] = await sql`select count(*)::int as n from stakeholders where org_id = ${orgId}`;
+  if (n === 0) {
+    setClock("2026-07-30", 12 * 60);
+    const since = new RealDate(RealDate.now() - 5000);
+    await saveDemoStakeholders(c.admin);
+    await stamp(sql, orgId, since, new RealDate(nowMs));
+  }
+  const people = await sql`select id, name from stakeholders where org_id = ${orgId}`;
+  const idOf = (name: string) => people.find((p) => p.name === name)!.id as string;
+
+  const owners =
+    await sql`select id, kind from finance_entries where org_id = ${orgId} and kind in ('owner_withdraw', 'owner_deposit') and reverses_id is null order by entry_date, voucher_no`;
+  let turn = 0;
+  for (const o of owners) {
+    const deposit = o.kind === "owner_deposit";
+    const name = deposit ? "Nayan" : MONTH_END_TAKERS[turn++ % MONTH_END_TAKERS.length];
+    const kind = deposit ? "stakeholder_deposit" : "stakeholder_withdraw";
+    const title = deposit ? `${name} put money in` : `${name} took money`;
+    await sql`update finance_entries set kind = ${kind}, fund = null, stakeholder_id = ${idOf(name)}, title = ${title} where id = ${o.id}`;
+    await sql`update audit_logs set action = ${`finance.${kind}`}, after = coalesce(after, '{}'::jsonb) || ${sql.json({ stakeholder: name, title })} where org_id = ${orgId} and entity_id = ${o.id}`;
+  }
+
+  // The moves are added once: the last one already being there means they all are.
+  const lastMove = STAKEHOLDER_MOVES[STAKEHOLDER_MOVES.length - 1];
+  const [{ done }] =
+    await sql`select count(*)::int as done from finance_entries where org_id = ${orgId} and kind = ${lastMove.kind} and entry_date = ${lastMove.date} and amount_paisa = ${lastMove.amount * 100}`;
+  if (done === 0) {
+    for (const mv of STAKEHOLDER_MOVES) {
+      setClock(mv.date, 20 * 60);
+      const since = new RealDate(RealDate.now() - 5000);
+      await stakeholderMove(c, mv);
+      await stamp(sql, orgId, since, new RealDate(nowMs));
+    }
+  }
+  console.log(`Stakeholders: ${people.length}; owner entries turned into stakeholder money: ${owners.length}.`);
 }
 
 // ---------------------------------------------------------------------------
@@ -848,6 +957,7 @@ async function context(sql: Sql, orgId: string, orgName: string) {
     meals: await import("@/server/services/meals"),
     leave: await import("@/server/services/leave"),
     rates: await import("@/server/services/rates"),
+    stakeholders: await import("@/server/services/stakeholders"),
     v: {
       students: await import("@/lib/validation/students"),
       payments: await import("@/lib/validation/payments"),
@@ -855,6 +965,7 @@ async function context(sql: Sql, orgId: string, orgName: string) {
       meals: await import("@/lib/validation/meals"),
       leave: await import("@/lib/validation/leave"),
       rates: await import("@/lib/validation/rates"),
+      stakeholders: await import("@/lib/validation/stakeholders"),
     },
   };
 }
@@ -903,22 +1014,18 @@ function buildEvents(): Ev[] {
   const ev: Ev[] = [];
   const add = (date: string, minutes: number, label: string, run: Ev["run"]) => ev.push({ date, minutes, label, run });
 
-  // Owner's starting money for the bazar.
-  add("2026-08-01", 9 * 60, "owner puts in bazar money", async (c) => {
-    await c.finance.createFinanceEntry(
-      c.admin,
-      c.v.finance.financeEntrySchema.parse({
-        requestId: randomUUID(),
-        kind: "owner_deposit",
-        fund: "meal",
-        title: "Opening bazar money",
-        amount: "30000",
-        accountId: c.accountId("mohi"),
-        entryDate: "2026-08-01",
-        note: "Owner gave cash to Mohiuddin bhai for the first weeks",
-      }),
-    );
+  // A stakeholder's starting money for the bazar.
+  add("2026-08-01", 9 * 60, "stakeholder puts in bazar money", async (c) => {
+    await stakeholderMove(c, {
+      date: "2026-08-01",
+      who: "Nayan",
+      kind: "stakeholder_deposit",
+      amount: 30000,
+      acc: "mohi",
+      note: "Gave cash to Mohiuddin bhai for the first weeks",
+    });
   });
+  for (const mv of STAKEHOLDER_MOVES) add(mv.date, 20 * 60, `stakeholder ${mv.who}`, (c) => stakeholderMove(c, mv));
 
   // Admissions, and the first payment at admission (most pay everything the same day).
   for (const s of STUDENTS) {
@@ -1114,22 +1221,13 @@ function buildEvents(): Ev[] {
         }),
       );
     });
-  const ownerOut = (date: string, amount: number) =>
-    add(date, 19 * 60, "owner takes profit", async (c) => {
-      await c.finance.createFinanceEntry(
-        c.admin,
-        c.v.finance.financeEntrySchema.parse({
-          requestId: randomUUID(),
-          kind: "owner_withdraw",
-          fund: "rent",
-          title: "Owner took profit",
-          amount: String(amount),
-          accountId: c.accountId("bank"),
-          entryDate: date,
-          note: "",
-        }),
-      );
-    });
+  let turn = 0;
+  const ownerOut = (date: string, amount: number) => {
+    const who = MONTH_END_TAKERS[turn++ % MONTH_END_TAKERS.length];
+    add(date, 19 * 60, `${who} takes their share`, (c) =>
+      stakeholderMove(c, { date, who, kind: "stakeholder_withdraw", amount, acc: "bank", note: "" }),
+    );
+  };
 
   const bazarPlaces = ["Karwan Bazar", "Karwan Bazar", "Hatirpool Bazar", "Karwan Bazar (wholesale)"];
   for (const p of PERIODS) {

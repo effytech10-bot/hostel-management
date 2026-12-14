@@ -168,6 +168,57 @@ describe("audit sentences", () => {
     expect(cancelled.facts[0].value).toBe("typed twice");
   });
 
+  it("stakeholder money and shares", () => {
+    const took = describeAudit(
+      row("finance.stakeholder_withdraw", "finance_entry", null, null, {
+        voucherNo: "V-000090",
+        stakeholder: "Nayan",
+        amountPaisa: 1000000,
+        account: "Cash in hand",
+        entryDate: "2026-12-10",
+      }),
+      L,
+    );
+    expect(sentenceText(took.sentence)).toBe("Nayan (স্টেকহোল্ডার) তুলে নিয়েছেন ৳10,000");
+    expect(took.category).toBe("money");
+    expect(took.facts.map((f) => f.value)).toEqual(["V-000090", "Cash in hand", "10 ডিসেম্বর 2026"]);
+
+    const saved = describeAudit(
+      row(
+        "stakeholder.save",
+        "organization",
+        null,
+        { stakeholders: [{ name: "Nayan", share: "100%" }] },
+        {
+          stakeholders: [
+            { name: "Nayan", share: "33.34%" },
+            { name: "X", share: "33.33%" },
+            { name: "Y", share: "33.33%" },
+          ],
+        },
+      ),
+      L,
+    );
+    expect(saved.category).toBe("settings");
+    expect(saved.changes[0]).toEqual({
+      label: "স্টেকহোল্ডার",
+      from: "Nayan 100%",
+      to: "Nayan 33.34%, X 33.33%, Y 33.33%",
+    });
+
+    const cancelled = describeAudit(
+      row(
+        "finance.void",
+        "finance_entry",
+        null,
+        { voucherNo: "V-000090", kind: "stakeholder_withdraw", title: "Nayan took money", amountPaisa: 1000000 },
+        { reason: "wrong amount" },
+      ),
+      L,
+    );
+    expect(cancelled.facts.find((f) => f.label === "ধরন")?.value).toBe("স্টেকহোল্ডারের টাকা");
+  });
+
   it("payment shows the three accounts; payment order change", () => {
     const paid = describeAudit(
       row("payment.create", "payment", P1, null, {
