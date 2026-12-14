@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CHART, Columns, compact, shortMonth } from "@/components/charts/charts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatTaka } from "@/lib/money";
@@ -139,20 +140,15 @@ export async function StudentsListPage({
                 <label htmlFor={`f-${f.key}`} className="text-ink-2 text-[12.5px] font-semibold">
                   {f.label}
                 </label>
-                <Select
+                <Combobox
+                  key={current ?? ""}
                   id={`f-${f.key}`}
                   name={f.key}
+                  options={current && !values.includes(current) ? [current, ...values] : values}
                   defaultValue={current ?? ""}
-                  className="h-9 w-full min-w-0 text-[13.5px]"
-                >
-                  <option value="">{f.all}</option>
-                  {current && !values.includes(current) && <option value={current}>{current}</option>}
-                  {values.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </Select>
+                  emptyLabel={f.all}
+                  size="sm"
+                />
               </div>
             );
           })}
@@ -163,7 +159,7 @@ export async function StudentsListPage({
             upazila={filters.upazila}
             className="gap-1"
             labelClassName="leading-normal"
-            selectClassName="h-9 w-full min-w-0 text-[13.5px]"
+            size="sm"
           />
           {activeFacets.length > 0 && (
             <p className="text-muted col-span-full text-[12.5px]">

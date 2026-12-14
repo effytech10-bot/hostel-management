@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Select } from "@/components/ui/select";
+import { Combobox } from "@/components/ui/combobox";
 import { BD_DISTRICTS } from "@/lib/bd-districts";
 import { upazilasOf } from "@/lib/bd-upazilas";
 import { cn } from "@/lib/utils";
@@ -9,8 +9,9 @@ import { cn } from "@/lib/utils";
 const LABEL = "text-ink-2 text-[12.5px] leading-tight font-semibold select-none";
 
 /**
- * Home district (all 64) and, after it, the upazilas of that district. Used in the admission / edit forms
- * ("form") and in the student list filters ("filter"). Renders two blocks, so it fits in a grid.
+ * Home district (all 64) and, after it, the upazilas of that district. Both can be typed in to find a name
+ * quickly. Used in the admission / edit forms ("form") and in the student list filters ("filter"). Renders two
+ * blocks, so it fits in a grid.
  */
 export function DistrictUpazilaPicker({
   district: initialDistrict,
@@ -19,20 +20,22 @@ export function DistrictUpazilaPicker({
   errors,
   className,
   labelClassName,
-  selectClassName,
+  size,
 }: {
   district?: string | null;
   upazila?: string | null;
   variant?: "form" | "filter";
   errors?: Record<string, string[] | undefined>;
-  /** Classes for each of the two blocks (label + select). */
+  /** Classes for each of the two blocks (label + box). */
   className?: string;
   labelClassName?: string;
-  selectClassName?: string;
+  size?: "sm" | "md";
 }) {
   const [district, setDistrict] = useState(initialDistrict ?? "");
   const [upazila, setUpazila] = useState(initialUpazila ?? "");
-  const options = upazilasOf(district);
+  const list = upazilasOf(district);
+  // A saved value that is not in the list (older data) stays selectable.
+  const options = upazila && !list.includes(upazila) ? [upazila, ...list] : list;
   const filter = variant === "filter";
   const id = filter ? "f" : "p";
   const districtError = errors?.homeDistrict?.[0];
@@ -44,50 +47,36 @@ export function DistrictUpazilaPicker({
         <label htmlFor={`${id}-homeDistrict`} className={cn(LABEL, labelClassName)}>
           Home district
         </label>
-        <Select
+        <Combobox
           id={`${id}-homeDistrict`}
           name="homeDistrict"
+          options={BD_DISTRICTS}
           value={district}
-          onChange={(e) => {
-            setDistrict(e.target.value);
-            setUpazila("");
+          onChange={(v) => {
+            if (v !== district) setUpazila("");
+            setDistrict(v);
           }}
-          aria-invalid={districtError ? true : undefined}
-          className={selectClassName}
-        >
-          <option value="">{filter ? "All districts" : "— Choose district —"}</option>
-          {BD_DISTRICTS.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </Select>
+          emptyLabel={filter ? "All districts" : "— Choose district —"}
+          invalid={!!districtError}
+          size={size}
+        />
         {districtError && <p className="text-bad text-xs">{districtError}</p>}
       </div>
       <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
         <label htmlFor={`${id}-upazila`} className={cn(LABEL, labelClassName)}>
           Upazila
         </label>
-        <Select
+        <Combobox
           id={`${id}-upazila`}
           name="upazila"
+          options={options}
           value={upazila}
-          onChange={(e) => setUpazila(e.target.value)}
+          onChange={setUpazila}
           disabled={!district}
-          aria-invalid={upazilaError ? true : undefined}
-          className={cn("disabled:cursor-not-allowed disabled:opacity-60", selectClassName)}
-        >
-          <option value="">
-            {!district ? "Choose a district first" : filter ? `All upazilas of ${district}` : "— Choose upazila —"}
-          </option>
-          {/* A saved value that is not in the list (older data) stays selectable. */}
-          {upazila && !options.includes(upazila) && <option value={upazila}>{upazila}</option>}
-          {options.map((u) => (
-            <option key={u} value={u}>
-              {u}
-            </option>
-          ))}
-        </Select>
+          emptyLabel={!district ? "Choose a district first" : filter ? "All upazilas" : "— Choose upazila —"}
+          invalid={!!upazilaError}
+          size={size}
+        />
         {upazilaError && <p className="text-bad text-xs">{upazilaError}</p>}
       </div>
     </>

@@ -167,7 +167,9 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     HSC exam year), home district (one of the 64 in `src/lib/bd-districts.ts`;
     old spellings like Comilla are accepted), upazila, Facebook link and WhatsApp (`src/lib/social.ts` cleans
     both). They are in the admission/edit forms, the profile, the student's own profile and the Excel import.
-    District and upazila are always dropdowns (`DistrictUpazilaPicker`): all 64 districts, then only the
+    Every student filter (and the district/upazila boxes in the forms) is a `Combobox`
+    (`src/components/ui/combobox.tsx`): a dropdown you can type in to narrow the list; only listed values can
+    be picked. District and upazila are always lists (`DistrictUpazilaPicker`): all 64 districts, then only the
     upazilas of the chosen district (`src/lib/bd-upazilas.ts`, 495 + four city areas, MIT data from
     bangladesh-geocode); the server checks the upazila belongs to the district. The student list filters by
     school, college, university, HSC batch (values in use, from `listStudentFacets`) and district → upazila
