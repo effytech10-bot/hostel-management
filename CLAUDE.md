@@ -150,9 +150,14 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
 
 18. **Meals** (14 Dec 2026): sidebar Meals opens an overview of one day (`getMealDayOverview`: totals, each
     building, next 7 days); daily entry moved to `/meals/daily`, monthly count is unchanged. Every student
-    profile has a "Meals" button → `/students/[id]/meals` (`getStudentMeals`: day by day for a month and a
-    month-by-month history with cost, deposit and result). Any meal change (daily grid save, student toggle,
-    several-days form, breakfast switch) first asks in `useConfirm()` (`src/components/ui/confirm-dialog.tsx`).
+    profile has a "Meals" button → `/students/[id]/meals` (`getStudentMeals`): the same header buttons, the
+    month day by day, the **daily meal plan** (`setStudentMealPlan`: each meal ON/OFF every day from a date;
+    replaces later planned changes, keeps single-day changes) and "several days" (`setStudentMeals`). Admin and
+    cashier can change upcoming days only: from today to 31 days ahead, never a day settled on a token; past
+    days go through Daily entry. Office changes are marked as the office's (grey ✕).
+    Every meal change asks first (`useConfirm()`, rendered in a portal to `<body>` because `page-enter`
+    animates with a transform) and then shows a toast (`useToast()` in `src/components/ui/toast.tsx`). In the
+    daily grid each ON/OFF tap or "all on/off" is confirmed and saved at once (no separate Save button).
     The holidays page was removed on request; existing `meal_holidays` rows still count and the services stay
     (the demo script uses them), but they can no longer be added or removed from the app.
 

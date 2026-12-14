@@ -2,6 +2,7 @@
 
 import { AlertTriangle, UtensilsCrossed } from "lucide-react";
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 
 export type ConfirmOptions = {
@@ -53,7 +54,9 @@ function ConfirmDialog({
   }, [onClose]);
   const Icon = tone === "warn" ? AlertTriangle : UtensilsCrossed;
 
-  return (
+  // Rendered into <body>: the page wrapper animates with a transform, which would trap a fixed overlay
+  // inside the content area (it then looks like a long dark shadow instead of a full-screen backdrop).
+  return createPortal(
     <div
       className="animate-fade fixed inset-0 z-[100] grid place-items-center bg-[#101418]/55 p-4 backdrop-blur-sm"
       onMouseDown={(e) => {
@@ -98,6 +101,7 @@ function ConfirmDialog({
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

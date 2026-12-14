@@ -4,16 +4,17 @@ import {
   addMonths,
   dhakaDate,
   datesInPeriod,
+  formatDate,
   periodEnd,
   periodOf,
   periodStart,
   type DateString,
   type Period,
 } from "@/lib/dates";
-import type { MyMealsInput } from "@/lib/validation/meals";
+import type { MyMealsInput, OfficeMealPlanInput, OfficeMealsInput } from "@/lib/validation/meals";
 import { writeAudit } from "@/server/audit";
 import { assertRole, type SessionUser } from "@/server/auth/session";
-import { db } from "@/server/db/client";
+import { db, type DbOrTx } from "@/server/db/client";
 import {
   batches,
   buildings,
@@ -49,6 +50,7 @@ import { getMealCutoffHour } from "./org-settings";
 import { assertPeriodOpen, isPeriodLocked } from "./periods";
 import { getEffectiveRates } from "./rates";
 import { getStudentDetail } from "./students";
+import { mealLockDates } from "./token-engine";
 
 /**
  * The student's own screens. Every function here finds the student from the LOGIN (membership),
@@ -320,13 +322,31 @@ async function mealMonthOf(orgId: string, s: StudentForMeals, period: Period) {
 
 /**
  * A student's meals for the office (admin or cashier with access to the student's building): the month day by
- * day, and every month since admission with its counts, cost and settlement. Read only.
+ * day, and every month since admission with its counts, cost and settlement, plus what the office can still change.
  */
 export async function getStudentMeals(actor: SessionUser, studentId: string, period: Period) {
   assertRole(actor, "admin", "cashier");
   const detail = await getStudentDetail(actor, studentId);
   const s = detail.student;
-  const month = await mealMonthOf(actor.orgId, s, period);
+  const today = dhakaDate();
+  const [month, locks, defaultsMap, periodLocked] = await Promise.all([
+    mealMonthOf(actor.orgId, s, period),
+    mealLockDates(db(), [s.id]),
+    loadMealDefaults(db(), [s.id], "9999-12-31"),
+    isPeriodLocked(db(), actor.orgId, period),
+  ]);
+  // What the office can still change: from today, up to 31 days ahead, after the last day settled on a token.
+  const lockedUntil = locks.get(s.id) ?? null;
+  const edit = {
+    canEdit: s.status === "active",
+    first: lockedUntil && lockedUntil >= today ? shiftDate(lockedUntil, 1) : today,
+    last: shiftDate(today, 31),
+    lockedUntil,
+  };
+  const officeDays = month.days.map((d) => ({
+    ...d,
+    editable: edit.canEdit && !periodLocked && d.inHostel && d.date >= edit.first && d.date <= edit.last,
+  }));
 
   const first = periodOf(s.admissionDate);
   const last = s.leftDate ? periodOf(s.leftDate) : periodOf(dhakaDate());
@@ -368,7 +388,10 @@ export async function getStudentMeals(actor: SessionUser, studentId: string, per
       leftDate: s.leftDate,
     },
     current: detail.current,
-    month,
+    month: { ...month, days: officeDays },
+    /** The daily plan: each meal's ON/OFF settings with the day they start (none = ON). */
+    prefs: defaultsMap.get(s.id) ?? [],
+    edit,
     history: history.map((h) => {
       const st = settlements.filter((x) => x.period === h.period);
       return {
@@ -462,6 +485,41 @@ export async function setMyDailyMeal(
   });
 }
 
+/** The meals that exist for a student on these days: days with a seat, minus holidays. */
+async function mealTargets(tx: DbOrTx, orgId: string, studentId: string, dates: DateString[], slots: MealSlot[]) {
+  const from = dates[0];
+  const to = dates[dates.length - 1];
+  const [intervals, holidayRows] = await Promise.all([
+    tx
+      .select({
+        start: seatAssignments.startDate,
+        end: seatAssignments.endDate,
+        buildingId: seatAssignments.buildingId,
+      })
+      .from(seatAssignments)
+      .where(
+        and(
+          eq(seatAssignments.studentId, studentId),
+          lte(seatAssignments.startDate, to),
+          or(isNull(seatAssignments.endDate), gt(seatAssignments.endDate, from)),
+        ),
+      ),
+    tx
+      .select({ buildingId: mealHolidays.buildingId, date: mealHolidays.date, slot: mealHolidays.slot })
+      .from(mealHolidays)
+      .where(and(eq(mealHolidays.orgId, orgId), gte(mealHolidays.date, from), lte(mealHolidays.date, to))),
+  ]);
+  const isHoliday = (date: DateString, slot: MealSlot, buildingId: string) =>
+    holidayRows.some(
+      (h) => h.date === date && h.slot === slot && (h.buildingId === null || h.buildingId === buildingId),
+    );
+  return dates.flatMap((date) => {
+    const buildingId = buildingOnDate(intervals, date);
+    if (!buildingId) return [];
+    return slots.filter((slot) => !isHoliday(date, slot, buildingId)).map((slot) => ({ date, slot, buildingId }));
+  });
+}
+
 /**
  * A student turns their own meals OFF or back ON, for one day or a range (e.g. going home).
  * Allowed only before the deadline (the night before, at the hour the admin chose).
@@ -496,42 +554,7 @@ export async function setMyMeals(
   return db().transaction(async (tx) => {
     for (const period of new Set(dates.map(periodOf))) await assertPeriodOpen(tx, actor.orgId, period);
 
-    const [intervals, holidayRows] = await Promise.all([
-      tx
-        .select({
-          start: seatAssignments.startDate,
-          end: seatAssignments.endDate,
-          buildingId: seatAssignments.buildingId,
-        })
-        .from(seatAssignments)
-        .where(
-          and(
-            eq(seatAssignments.studentId, s.id),
-            lte(seatAssignments.startDate, input.to),
-            or(isNull(seatAssignments.endDate), gt(seatAssignments.endDate, input.from)),
-          ),
-        ),
-      tx
-        .select({ buildingId: mealHolidays.buildingId, date: mealHolidays.date, slot: mealHolidays.slot })
-        .from(mealHolidays)
-        .where(
-          and(
-            eq(mealHolidays.orgId, actor.orgId),
-            gte(mealHolidays.date, input.from),
-            lte(mealHolidays.date, input.to),
-          ),
-        ),
-    ]);
-    const isHoliday = (date: DateString, slot: MealSlot, buildingId: string) =>
-      holidayRows.some(
-        (h) => h.date === date && h.slot === slot && (h.buildingId === null || h.buildingId === buildingId),
-      );
-
-    const targets = dates.flatMap((date) => {
-      const buildingId = buildingOnDate(intervals, date);
-      if (!buildingId) return [];
-      return slots.filter((slot) => !isHoliday(date, slot, buildingId)).map((slot) => ({ date, slot, buildingId }));
-    });
+    const targets = await mealTargets(tx, actor.orgId, s.id, dates, slots);
     if (targets.length === 0) throw new AppError("VALIDATION", "No meals to change on these days.");
     const targetDates = [...new Set(targets.map((t) => t.date))];
 
@@ -597,6 +620,183 @@ export async function setMyMeals(
       after: { ...input, changed },
     });
     return { changed, officeKept };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// The office changing one student's meals (student profile → Meals)
+// ---------------------------------------------------------------------------
+
+async function officeMealStudent(actor: SessionUser, studentId: string) {
+  assertRole(actor, "admin", "cashier");
+  const { student } = await getStudentDetail(actor, studentId);
+  if (student.status !== "active") {
+    throw new AppError("VALIDATION", "This student has left the hostel, so their meals cannot change.");
+  }
+  return student;
+}
+
+/** The office changes meals from today, up to 31 days ahead, and never a day already settled on a token. */
+function assertOfficeWindow(from: DateString, to: DateString, today: DateString, lockedUntil: DateString | null) {
+  if (from < today) {
+    throw new AppError("VALIDATION", "Days before today cannot be changed here. Use Meals → Daily entry.");
+  }
+  const last = shiftDate(today, 31);
+  if (to > last)
+    throw new AppError("VALIDATION", `Meals can be planned up to 31 days ahead (until ${formatDate(last)}).`);
+  if (lockedUntil && from <= lockedUntil) {
+    throw new AppError(
+      "VALIDATION",
+      `Meals until ${formatDate(lockedUntil)} are already settled on a token and cannot change. Start after that day.`,
+    );
+  }
+}
+
+/**
+ * The office turns one student's meals OFF or ON for upcoming days. Unlike the student's own phone, this
+ * changes any meal, including ones the student turned off; the change is marked as made by the office.
+ */
+export async function setStudentMeals(
+  actor: SessionUser,
+  input: OfficeMealsInput,
+  now = new Date(),
+): Promise<{ changed: number }> {
+  const s = await officeMealStudent(actor, input.studentId);
+  const today = dhakaDate(now);
+  const dates: DateString[] = [];
+  for (let d = input.from; d <= input.to && dates.length <= 62; d = shiftDate(d, 1)) dates.push(d);
+  const slots = [...new Set(input.slots)];
+
+  return db().transaction(async (tx) => {
+    const locks = await mealLockDates(tx, [s.id]);
+    assertOfficeWindow(input.from, input.to, today, locks.get(s.id) ?? null);
+    for (const period of new Set(dates.map(periodOf))) await assertPeriodOpen(tx, actor.orgId, period);
+
+    const targets = await mealTargets(tx, actor.orgId, s.id, dates, slots);
+    if (targets.length === 0) {
+      throw new AppError("VALIDATION", "No meals to change on these days (no seat, or a holiday).");
+    }
+    const targetDates = [...new Set(targets.map((t) => t.date))];
+    const [existing, defaultsMap] = await Promise.all([
+      tx
+        .select({ id: mealOffs.id, date: mealOffs.date, slot: mealOffs.slot, turnedOn: mealOffs.turnedOn })
+        .from(mealOffs)
+        .where(and(eq(mealOffs.studentId, s.id), inArray(mealOffs.date, targetDates), inArray(mealOffs.slot, slots))),
+      loadMealDefaults(tx, [s.id], input.to),
+    ]);
+    const defaults = defaultsMap.get(s.id);
+    const byKey = new Map(existing.map((e) => [mealKey(e.date, e.slot), e]));
+
+    let changed = 0;
+    const remove: string[] = [];
+    const flip: string[] = [];
+    const add: { date: DateString; slot: MealSlot; buildingId: string }[] = [];
+    for (const t of targets) {
+      const ex = byKey.get(mealKey(t.date, t.slot));
+      const normallyOn = defaultOn(defaults, t.slot, t.date);
+      const nowOn = ex ? ex.turnedOn : normallyOn;
+      if (nowOn === input.on) continue;
+      changed++;
+      if (input.on === normallyOn) {
+        if (ex) remove.push(ex.id);
+      } else if (ex) flip.push(ex.id);
+      else add.push(t);
+    }
+    if (remove.length) await tx.delete(mealOffs).where(inArray(mealOffs.id, remove));
+    if (flip.length) {
+      await tx
+        .update(mealOffs)
+        .set({ turnedOn: input.on, createdBy: actor.membershipId })
+        .where(inArray(mealOffs.id, flip));
+    }
+    if (add.length) {
+      await tx.insert(mealOffs).values(
+        add.map((t) => ({
+          orgId: actor.orgId,
+          studentId: s.id,
+          buildingId: t.buildingId,
+          date: t.date,
+          slot: t.slot,
+          turnedOn: input.on,
+          createdBy: actor.membershipId,
+        })),
+      );
+    }
+    if (changed > 0) {
+      await writeAudit(tx, {
+        orgId: actor.orgId,
+        actorMembershipId: actor.membershipId,
+        action: input.on ? "meal.office_on" : "meal.office_off",
+        entityType: "student",
+        entityId: s.id,
+        after: { from: input.from, to: input.to, slots, changed },
+      });
+    }
+    return { changed };
+  });
+}
+
+/**
+ * The office sets a student's daily plan from a date: each meal ON or OFF every day (e.g. "no breakfast").
+ * Later scheduled changes of a meal that changes are replaced. Single-day changes stay as they are.
+ */
+export async function setStudentMealPlan(
+  actor: SessionUser,
+  input: OfficeMealPlanInput,
+  now = new Date(),
+): Promise<{ from: DateString; changed: MealSlot[]; plan: Record<MealSlot, boolean> }> {
+  const s = await officeMealStudent(actor, input.studentId);
+  const today = dhakaDate(now);
+  const want: Record<MealSlot, boolean> = { breakfast: input.breakfast, lunch: input.lunch, dinner: input.dinner };
+
+  return db().transaction(async (tx) => {
+    const locks = await mealLockDates(tx, [s.id]);
+    assertOfficeWindow(input.from, input.from, today, locks.get(s.id) ?? null);
+    await assertPeriodOpen(tx, actor.orgId, input.from);
+
+    const current = (await loadMealDefaults(tx, [s.id], "9999-12-31")).get(s.id) ?? [];
+    const before = Object.fromEntries(MEAL_SLOTS.map((slot) => [slot, defaultOn(current, slot, input.from)])) as Record<
+      MealSlot,
+      boolean
+    >;
+    const changed: MealSlot[] = [];
+    for (const slot of MEAL_SLOTS) {
+      const later = current.some((d) => d.slot === slot && d.fromDate > input.from);
+      if (before[slot] === want[slot] && !later) continue;
+      const kept = current.filter((d) => !(d.slot === slot && d.fromDate >= input.from));
+      await tx
+        .delete(mealPreferences)
+        .where(
+          and(
+            eq(mealPreferences.studentId, s.id),
+            eq(mealPreferences.slot, slot),
+            gte(mealPreferences.fromDate, input.from),
+          ),
+        );
+      if (defaultOn(kept, slot, input.from) !== want[slot]) {
+        await tx.insert(mealPreferences).values({
+          orgId: actor.orgId,
+          studentId: s.id,
+          slot,
+          isOn: want[slot],
+          fromDate: input.from,
+          createdBy: actor.membershipId,
+        });
+      }
+      changed.push(slot);
+    }
+    if (changed.length > 0) {
+      await writeAudit(tx, {
+        orgId: actor.orgId,
+        actorMembershipId: actor.membershipId,
+        action: "meal.office_plan",
+        entityType: "student",
+        entityId: s.id,
+        before,
+        after: { from: input.from, ...want },
+      });
+    }
+    return { from: input.from, changed, plan: want };
   });
 }
 

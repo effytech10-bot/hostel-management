@@ -111,6 +111,35 @@ describe("audit sentences", () => {
     expect(v.facts[0].value).toBe("Abir: সকালের নাস্তা, রাতের খাবার");
   });
 
+  it("office changes one student's meals and daily plan", () => {
+    const off = describeAudit(
+      row("meal.office_off", "student", S1, null, {
+        from: "2026-12-15",
+        to: "2026-12-17",
+        slots: ["lunch"],
+        changed: 3,
+      }),
+      L,
+    );
+    expect(sentenceText(off.sentence)).toBe(
+      "অফিস থেকে Abir (ID 10001)-এর 15 ডিসেম্বর 2026 – 17 ডিসেম্বর 2026-এর দুপুরের খাবার বন্ধ করা হয়েছে",
+    );
+    expect(off.facts[0]).toEqual({ label: "কয়টা মিল বদলেছে", value: "3" });
+    const plan = describeAudit(
+      row(
+        "meal.office_plan",
+        "student",
+        S1,
+        { breakfast: true, lunch: true, dinner: true },
+        { from: "2026-12-15", breakfast: false, lunch: true, dinner: true },
+      ),
+      L,
+    );
+    expect(sentenceText(plan.sentence)).toBe("অফিস থেকে Abir (ID 10001)-এর প্রতিদিনের মিল ঠিক করা হয়েছে");
+    expect(plan.changes).toEqual([{ label: "সকালের নাস্তা", from: "প্রতিদিন চালু", to: "প্রতিদিন বন্ধ" }]);
+    expect(plan.facts[0].value).toBe("15 ডিসেম্বর 2026");
+  });
+
   it("meal cut-off change", () => {
     const v = describeAudit(
       row("settings.meal_cutoff", "organization", null, { mealCutoffHour: 22 }, { mealCutoffHour: 21 }),

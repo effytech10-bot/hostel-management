@@ -696,6 +696,40 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
         facts: compact([a.from && { label: "কবে থেকে", value: bnDate(a.from) }]),
       };
     }
+    case "meal.office_on":
+    case "meal.office_off": {
+      const on = row.action === "meal.office_on";
+      const slots = Array.isArray(a.slots) ? (a.slots as unknown[]).map((s) => SLOT[str(s)] ?? str(s)) : [];
+      const range = a.from === a.to || !a.to ? bnDate(a.from) : `${bnDate(a.from)} – ${bnDate(a.to)}`;
+      return {
+        ...base,
+        icon: "meal",
+        tone: on ? "ok" : "warn",
+        sentence: [
+          "অফিস থেকে ",
+          studentPart(row.entityId, L),
+          "-এর ",
+          { b: range },
+          "-এর ",
+          { b: slots.join(", ") || "মিল" },
+          on ? " চালু করা হয়েছে" : " বন্ধ করা হয়েছে",
+        ],
+        facts: compact([a.changed !== undefined && { label: "কয়টা মিল বদলেছে", value: str(a.changed) }]),
+      };
+    }
+    case "meal.office_plan": {
+      const onOff = (v: unknown) => (v === undefined ? "—" : v ? "প্রতিদিন চালু" : "প্রতিদিন বন্ধ");
+      return {
+        ...base,
+        icon: "meal",
+        tone: "info",
+        sentence: ["অফিস থেকে ", studentPart(row.entityId, L), "-এর প্রতিদিনের মিল ঠিক করা হয়েছে"],
+        changes: (["breakfast", "lunch", "dinner"] as const)
+          .filter((slot) => b[slot] !== a[slot])
+          .map((slot) => ({ label: SLOT[slot], from: onOff(b[slot]), to: onOff(a[slot]) })),
+        facts: compact([a.from && { label: "কবে থেকে", value: bnDate(a.from) }]),
+      };
+    }
     case "meal.add_holiday": {
       const slots = Array.isArray(a.slots) ? (a.slots as unknown[]).map((s) => SLOT[str(s)] ?? str(s)).join(", ") : "";
       return {
