@@ -126,12 +126,13 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       `getIncomeStatement`, `components/finance/income-statement-view.tsx`; Excel: `income-statement-xlsx.ts`.
       Shared charts used elsewhere live in `components/charts/charts.tsx`.
 
-15. **Brand & look** (14 Dec 2026): the logo is white "রংধনু ছাত্রাবাস" on red `#EC1D23` with a yellow `#FFF200`
-    anusvara, drawn as vector outlines (Atma Bold) in `src/components/brand/logo-paths.ts`; use `LogoBadge`
-    (two lines), `LogoLine` (one line) or `LogoMark` ("রং" square) from `src/components/brand/logo.tsx`, never
-    a font. App icons: `src/app/icon.png`, `apple-icon.png`, `favicon.ico`. Colours: cream page base, night
-    sidebar, bronze details; the logo red (`crimson` tokens) is only for brand marks (logo, active menu item,
-    page icon), never for losses or errors (those use `bad`).
+15. **Brand & look** (14 Dec 2026): the logo is "রংধনু ছাত্রাবাস" in white with a yellow `#FFF200` anusvara on a
+    transparent background (no red box), drawn as vector outlines (Atma Bold) in
+    `src/components/brand/logo-paths.ts`. Use `LogoBadge` (two lines), `LogoLine` (one line) or `LogoMark` ("রং")
+    from `src/components/brand/logo.tsx`, only on dark surfaces. Files for other uses: `public/brand/`
+    (transparent PNG + SVG). App icons (`src/app/icon.png`, `apple-icon.png`, `favicon.ico`) put the mark on the
+    night colour. Colours: cream page base, night sidebar, bronze details; the brand red (`crimson` tokens) is
+    only for the active menu item and the page icon, never for losses or errors (those use `bad`).
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.

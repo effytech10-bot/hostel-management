@@ -35,7 +35,7 @@ export function StudentShell({ user, children }: { user: SessionUser; children: 
         {/* White Top Header (Hostel name + student name/role) */}
         <header className="sidebar-night sticky top-0 z-20 flex items-center justify-between gap-2 px-4 py-3 text-white shadow-[0_8px_24px_-14px_rgba(16,20,24,0.9)]">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <LogoMark className="size-10" />
+            <LogoMark className="size-9" />
             <div className="min-w-0">
               <b className="block truncate text-[14px] leading-tight font-bold text-white">{user.orgName}</b>
               <span className="mt-0.5 block truncate text-[11.5px] leading-normal text-white/60">

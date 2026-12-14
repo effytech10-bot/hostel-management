@@ -12,10 +12,10 @@ import { PageCrumbs, PageGlyph } from "./page-meta";
 const ROLE_LABEL = { admin: "Admin", cashier: "Cashier", student: "Student" } as const;
 
 function Brand({ compact = false }: { compact?: boolean }) {
-  if (compact) return <LogoLine className="h-9" />;
+  if (compact) return <LogoLine className="h-8" />;
   return (
     <div className="flex min-w-0 items-center gap-3">
-      <LogoBadge className="h-[58px]" />
+      <LogoBadge className="h-[54px]" />
       <div className="min-w-0">
         <p className="truncate text-[15px] leading-tight font-extrabold tracking-tight text-[#fbf6ee]">Rangdhanu</p>
         <p className="truncate text-[12px] leading-tight font-semibold text-[#fbf6ee]/80">Chatrabash</p>
@@ -114,7 +114,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
       {/* Main column */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar below 1180px */}
-        <header className="sidebar-night sticky top-0 z-30 flex items-center justify-between gap-3 px-4 py-2.5 text-white shadow-[0_8px_24px_-12px_rgba(16,20,24,0.9)] min-[1180px]:hidden">
+        <header className="sidebar-night sticky top-0 z-30 flex min-h-14 items-center justify-between gap-3 px-4 py-2.5 text-white shadow-[0_8px_24px_-12px_rgba(16,20,24,0.9)] min-[1180px]:hidden">
           <div className="flex min-w-0 items-center gap-3">
             <Brand compact />
             <div className="hidden min-w-0 border-l border-white/15 pl-3 sm:block">

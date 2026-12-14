@@ -47,7 +47,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
 
         <div className="relative">
-          <LogoBadge className="animate-pop h-[104px] shadow-[0_24px_50px_-18px_rgba(236,29,35,0.9)]" />
+          <LogoBadge className="animate-pop h-[96px]" />
         </div>
 
         <div className="relative max-w-md">
@@ -89,11 +89,14 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           className="pointer-events-none absolute -top-24 -right-24 size-80 rounded-full bg-[radial-gradient(circle,rgba(176,141,87,0.18),transparent_65%)]"
         />
         <div className="animate-rise relative w-full max-w-[410px]">
-          <div className="mb-8 flex items-center gap-4 lg:hidden">
-            <LogoBadge className="h-[72px]" />
-            <div>
-              <p className="text-head text-[17px] leading-tight font-extrabold tracking-tight">Rangdhanu Chatrabash</p>
-              <p className="text-muted-foreground mt-0.5 text-[12.5px]">Hostel management &amp; accounting</p>
+          <div className="hero relative mb-8 flex items-center gap-4 overflow-hidden rounded-[20px] px-5 py-4 lg:hidden">
+            <div aria-hidden className="hero-grid absolute inset-0" />
+            <LogoBadge className="relative h-[60px]" />
+            <div className="relative">
+              <p className="text-[16px] leading-tight font-extrabold tracking-tight text-[#fbf6ee]">
+                Rangdhanu Chatrabash
+              </p>
+              <p className="mt-0.5 text-[12px] text-[#dcc9a6]">Hostel management &amp; accounting</p>
             </div>
           </div>
           <span aria-hidden className="gold-rule mb-3 block h-[3px] w-12 rounded-full" />

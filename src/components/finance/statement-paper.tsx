@@ -44,7 +44,7 @@ export function StatementPaper({
           aria-hidden
           className="absolute inset-x-0 bottom-0 h-[3px] bg-gradient-to-r from-[#ec1d23] via-[#b08d57] to-[#ec1d23]"
         />
-        <LogoMark className="absolute top-1/2 left-5 hidden size-12 -translate-y-1/2 sm:inline-flex" />
+        <LogoMark className="absolute top-1/2 left-5 hidden size-12 -translate-y-1/2 sm:block" />
       </header>
       <div className="px-3 pt-1 pb-7 sm:px-8">{children}</div>
     </article>
