@@ -18,13 +18,7 @@ import type { SessionUser } from "@/server/auth/session";
 import { buildAccountFlow, FUND_COLOR, FUND_LABEL, FUND_SHORT, FUNDS, type Fund } from "@/server/domain/finance";
 import { formatMealUnits } from "@/server/domain/meals";
 import { listBuildings } from "@/server/services/buildings";
-import {
-  IncomeStatementView,
-  parseStatementParams,
-  type StatementAccount,
-  type StatementBasis,
-  type StatementScope,
-} from "./income-statement-view";
+import { IncomeStatementView, parseStatementParams, type StatementScope } from "./income-statement-view";
 import {
   CASHBOOK_TYPES,
   getCashbookDetail,
@@ -120,11 +114,7 @@ export async function FinancePage({
   // Cash book filters; nothing chosen = everything.
   const fund = FUNDS.find((f) => f === one(searchParams.fund));
   const cbType = CASHBOOK_TYPES.find((t) => t === one(searchParams.type));
-  const statement = parseStatementParams({
-    acct: one(searchParams.acct),
-    scope: one(searchParams.scope),
-    basis: one(searchParams.basis),
-  });
+  const statement = parseStatementParams({ scope: one(searchParams.scope) });
   const walletParam = one(searchParams.wallet);
   const wallet = walletParam && UUID_RE.test(walletParam) ? walletParam : undefined;
   const href = (p: {
@@ -133,9 +123,7 @@ export async function FinancePage({
     fund?: Fund | "all";
     wallet?: string;
     type?: CashbookType | "all";
-    acct?: StatementAccount;
     scope?: StatementScope;
-    basis?: StatementBasis;
   }) => {
     const t = p.tab ?? tab;
     const q = new URLSearchParams({ tab: t, month: p.month ?? period });
@@ -148,9 +136,7 @@ export async function FinancePage({
       if (ty && ty !== "all") q.set("type", ty);
     }
     if (t === "income") {
-      q.set("acct", p.acct ?? statement.account);
       q.set("scope", p.scope ?? statement.scope);
-      q.set("basis", p.basis ?? statement.basis);
     }
     return `${BASE}?${q}`;
   };
@@ -175,9 +161,7 @@ export async function FinancePage({
           )}
           {tab === "income" && (
             <>
-              <input type="hidden" name="acct" value={statement.account} />
               <input type="hidden" name="scope" value={statement.scope} />
-              <input type="hidden" name="basis" value={statement.basis} />
             </>
           )}
           <Input
@@ -208,16 +192,7 @@ export async function FinancePage({
       {tab === "cashbook" && (
         <Cashbook actor={actor} period={period} filter={{ fund, wallet, type: cbType }} href={href} />
       )}
-      {tab === "income" && (
-        <IncomeStatementView
-          actor={actor}
-          period={period}
-          account={statement.account}
-          scope={statement.scope}
-          basis={statement.basis}
-          href={href}
-        />
-      )}
+      {tab === "income" && <IncomeStatementView actor={actor} period={period} scope={statement.scope} href={href} />}
       {tab === "statements" && <BalanceSheetView actor={actor} period={period} />}
     </>
   );

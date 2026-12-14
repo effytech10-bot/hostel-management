@@ -461,7 +461,7 @@ function MonthByMonth({ r }: { r: StakeholderReport }) {
               <TableRow key={m.period}>
                 <TableCell>
                   <Link
-                    href={`/admin/finance?tab=income&month=${m.period}&acct=all&scope=month&basis=actual`}
+                    href={`/admin/finance?tab=income&month=${m.period}&scope=month`}
                     className="text-head font-semibold hover:underline"
                   >
                     {formatPeriod(m.period)}

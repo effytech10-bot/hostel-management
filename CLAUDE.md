@@ -98,7 +98,7 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       part: the accounts after it take the difference up to their dues, the rest goes to Meal (`rebalanceParts`).
       Inside one account the oldest month is paid first (`allocateByFund`).
     - Screens: Overview (earned / spent / profit / money in hand, one money-flow picture per account (`buildAccountFlow`: start + in = out + end), one card per account,
-      cash-bKash-bank balances), Cash book (every transaction, filters: account / kept in / type; `getCashbookDetail`), Income statement (Actual = cash in/out, default; Theoretical = earned/spent), Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
+      cash-bKash-bank balances), Cash book (every transaction, filters: account / kept in / type; `getCashbookDetail`), Income statement (actual money in/out, all accounts together), Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
       Meal card compares expected meals with meals eaten; Rent card compares rent charged with rent received.
     - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: three accounts = cash + bKash + bank + Waste. Migrations 0013, 0014.
     - Expenses & transfers is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
@@ -120,10 +120,12 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     - Money receipt boxes: Rent, Meal, Pmb (pre meal), Total M.b (meal part of this payment), L.Num (token
       ID), Amount, Due Amount, Adv., Service C.; "Received by" = who saved the payment.
     - Migration `drizzle/0012_finance.sql` is applied on live.
-    - Income statement tab: one classic accounting statement (INCOME → Total income, EXPENSES → Total
-      expenses, Net profit / (loss), amounts in Taka, negatives in brackets). Buttons pick the account
-      (`acct=rent|meal|service|all`) and the span (`scope=month|all`). Code: `domain/income-statement.ts`,
-      `getIncomeStatement`, `components/finance/income-statement-view.tsx`; Excel: `income-statement-xlsx.ts`.
+    - Income statement tab (simplified 14 Dec 2026 on request): only the actual statement of all accounts
+      together (MONEY IN → MONEY OUT → Net income, shared by stakeholders, where the money is now); the span is
+      `scope=month|all`. The "theoretical" (earned/spent) statement and the per-account statements were removed;
+      do not bring them back. Code: `getCashStatement`, `domain/actual-statement.ts`,
+      `components/finance/income-statement-view.tsx`; Excel: `income-statement-xlsx.ts` (same statement for the
+      month and since the start, plus expense details).
       Shared charts used elsewhere live in `components/charts/charts.tsx`.
 
 15. **Brand & look** (14 Dec 2026): the logo is "রংধনু ছাত্রাবাস" in white with a yellow `#FFF200` anusvara on a

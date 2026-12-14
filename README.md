@@ -126,11 +126,11 @@ The hostel keeps its money in **three accounts**: **Rent & advance**, **Meal**, 
   cash-bKash-bank balances), Cash book per account, Income statement, Balance sheet (classic accounting layout). Two checks are shown on screen:
   the three accounts together = cash + bKash + bank, and "has − owes" = profit + owner's money.
 - **Income statement** (Finance → Income statement): a classic accounting statement like a printed or Excel one.
-  Pick the account (Rent & advance, Meal, Service, or all together) and the span (the month or since the start).
-  INCOME lines (rent of the month, rent given back, meals eaten, service and other charges, admin changes) →
-  Total income; EXPENSES by category → Total expenses; then Net profit or Net loss (negatives in brackets).
-  "Download Excel" (`/api/finance/income-statement?month=YYYY-MM`) gives the same as a formatted workbook:
-  Summary, one sheet per account, expense details (`src/server/services/income-statement-xlsx.ts`).
+  Only money that really moved, all three accounts together, for the month or since the start: MONEY IN
+  (students' payments by head, owner money) → MONEY OUT (expenses, refunds) → Net income or Net loss (negatives
+  in brackets), how the stakeholders share it, and where the money is now.
+  "Download Excel" (`/api/finance/income-statement?month=YYYY-MM`) gives the same statement for the month and
+  since the start, plus the expense details (`src/server/services/income-statement-xlsx.ts`).
 - **Money receipt** (`/receipts/<payment>`): the hostel's paper receipt with the same boxes (Rent, Meal, Pmb,
   Total M.b, L.Num = token ID, Amount, Due Amount, Adv., Service C.); "Received by" is whoever saved the payment.
 
