@@ -18,7 +18,7 @@ export const AUDIT_CATEGORIES = [
   { key: "student", label: "ছাত্র", prefixes: ["student."] },
   { key: "meal", label: "মিল", prefixes: ["meal."] },
   { key: "building", label: "বিল্ডিং ও সিট", prefixes: ["building.", "room.", "seat."] },
-  { key: "settings", label: "রেট ও সেটিংস", prefixes: ["rates.", "settings."] },
+  { key: "settings", label: "রেট ও সেটিংস", prefixes: ["rates.", "settings.", "stakeholder."] },
   { key: "user", label: "ইউজার ও পাসওয়ার্ড", prefixes: ["membership."] },
 ] as const;
 
@@ -402,6 +402,26 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
         ]),
       };
     }
+    case "finance.stakeholder_withdraw":
+    case "finance.stakeholder_deposit": {
+      const took = row.action === "finance.stakeholder_withdraw";
+      return {
+        ...base,
+        icon: "account",
+        tone: took ? "warn" : "ok",
+        sentence: [
+          { b: str(a.stakeholder) },
+          took ? " (স্টেকহোল্ডার) তুলে নিয়েছেন " : " (স্টেকহোল্ডার) জমা দিয়েছেন ",
+          { b: taka(a.amountPaisa) },
+        ],
+        facts: compact([
+          { label: "ভাউচার", value: str(a.voucherNo) },
+          { label: took ? "কোথা থেকে নেওয়া হয়েছে" : "কোথায় রাখা হয়েছে", value: str(a.account) || "—" },
+          a.entryDate && { label: "তারিখ", value: bnDate(a.entryDate) },
+          str(a.note) && { label: "নোট", value: str(a.note) },
+        ]),
+      };
+    }
     case "finance.transfer": {
       const charge = Number(a.chargePaisa ?? 0);
       return {
@@ -440,7 +460,7 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
           { label: "ভাউচার", value: str(b.voucherNo) },
           b.fund
             ? { label: "কোন account", value: FUND[str(b.fund)] ?? str(b.fund) }
-            : { label: "ধরন", value: "ট্রান্সফার" },
+            : { label: "ধরন", value: str(b.kind).startsWith("stakeholder") ? "স্টেকহোল্ডারের টাকা" : "ট্রান্সফার" },
           b.entryDate && { label: "তারিখ", value: bnDate(b.entryDate) },
         ]),
       };
@@ -676,6 +696,40 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
         facts: compact([a.from && { label: "কবে থেকে", value: bnDate(a.from) }]),
       };
     }
+    case "meal.office_on":
+    case "meal.office_off": {
+      const on = row.action === "meal.office_on";
+      const slots = Array.isArray(a.slots) ? (a.slots as unknown[]).map((s) => SLOT[str(s)] ?? str(s)) : [];
+      const range = a.from === a.to || !a.to ? bnDate(a.from) : `${bnDate(a.from)} – ${bnDate(a.to)}`;
+      return {
+        ...base,
+        icon: "meal",
+        tone: on ? "ok" : "warn",
+        sentence: [
+          "অফিস থেকে ",
+          studentPart(row.entityId, L),
+          "-এর ",
+          { b: range },
+          "-এর ",
+          { b: slots.join(", ") || "মিল" },
+          on ? " চালু করা হয়েছে" : " বন্ধ করা হয়েছে",
+        ],
+        facts: compact([a.changed !== undefined && { label: "কয়টা মিল বদলেছে", value: str(a.changed) }]),
+      };
+    }
+    case "meal.office_plan": {
+      const onOff = (v: unknown) => (v === undefined ? "—" : v ? "প্রতিদিন চালু" : "প্রতিদিন বন্ধ");
+      return {
+        ...base,
+        icon: "meal",
+        tone: "info",
+        sentence: ["অফিস থেকে ", studentPart(row.entityId, L), "-এর প্রতিদিনের মিল ঠিক করা হয়েছে"],
+        changes: (["breakfast", "lunch", "dinner"] as const)
+          .filter((slot) => b[slot] !== a[slot])
+          .map((slot) => ({ label: SLOT[slot], from: onOff(b[slot]), to: onOff(a[slot]) })),
+        facts: compact([a.from && { label: "কবে থেকে", value: bnDate(a.from) }]),
+      };
+    }
     case "meal.add_holiday": {
       const slots = Array.isArray(a.slots) ? (a.slots as unknown[]).map((s) => SLOT[str(s)] ?? str(s)).join(", ") : "";
       return {
@@ -854,6 +908,18 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
         sentence: ["ছাত্ররা নিজে মিল বন্ধ / চালু করার সময়সীমা বদলানো হয়েছে"],
         changes: [{ label: "সময়সীমা", from: hourText(b.mealCutoffHour), to: hourText(a.mealCutoffHour) }],
       };
+
+    case "stakeholder.save": {
+      const list = (v: unknown) =>
+        (Array.isArray(v) ? v : []).map((x) => `${str(obj(x).name)} ${str(obj(x).share)}`).join(", ") || "(কেউ নেই)";
+      return {
+        ...base,
+        icon: "settings",
+        tone: "info",
+        sentence: ["স্টেকহোল্ডার ও তাঁদের লাভের ভাগ সেভ করা হয়েছে"],
+        changes: [{ label: "স্টেকহোল্ডার", from: list(b.stakeholders), to: list(a.stakeholders) }],
+      };
+    }
 
     case "settings.payment_order": {
       const orderText = (v: unknown) =>

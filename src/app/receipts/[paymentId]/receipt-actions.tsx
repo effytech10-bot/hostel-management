@@ -9,8 +9,8 @@ import type { ActionState } from "@/server/errors";
 
 export function PrintButton() {
   return (
-    <Button onClick={() => window.print()} size="sm" variant="outline">
-      Print
+    <Button onClick={() => window.print()} size="sm" variant="outline" title="Prints on the top third of an A4 page">
+      Print / Save PDF
     </Button>
   );
 }

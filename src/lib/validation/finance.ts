@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { dateField, optionalText, requiredTaka } from "./fields";
 
-export const FINANCE_KINDS = ["expense", "owner_withdraw", "owner_deposit"] as const;
+/** Owner money ("owner_withdraw" / "owner_deposit") is no longer typed: stakeholders took its place. Old rows stay. */
+export const FINANCE_KINDS = ["expense"] as const;
 export const FUND_KEYS = ["rent", "meal", "service"] as const;
 
 export const financeEntrySchema = z

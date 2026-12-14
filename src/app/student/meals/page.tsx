@@ -40,10 +40,10 @@ export default async function StudentMealsPage({
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="text-[18px] font-bold text-ink">My meals</h1>
+          <h1 className="text-head text-[22px] font-extrabold tracking-tight">My meals</h1>
           <p className="text-muted text-[12px]">Breakfast is 0.5 meal. Lunch and dinner are 1 meal.</p>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex shrink-0 items-center gap-1">
           <Button
             asChild
             variant="outline"
@@ -54,7 +54,7 @@ export default async function StudentMealsPage({
               <ChevronLeft className="size-4" />
             </Link>
           </Button>
-          <span className="min-w-20 text-center text-[12.5px] font-bold text-ink">{formatPeriod(period)}</span>
+          <span className="text-ink min-w-20 text-center text-[12.5px] font-bold">{formatPeriod(period)}</span>
           <Button
             asChild
             variant="outline"
@@ -129,7 +129,7 @@ export default async function StudentMealsPage({
               Right now you can change meals from <b>{month.rules.firstEditable}</b> onwards.
             </Note>
 
-            <div className="rounded-[9px] border border-line bg-surface p-3" data-daily="breakfast">
+            <div className="border-line bg-surface rounded-[9px] border p-3" data-daily="breakfast">
               <DailyMealSwitch
                 slot="breakfast"
                 on={month.breakfastDaily.on}
@@ -139,10 +139,10 @@ export default async function StudentMealsPage({
               />
             </div>
             <details className="group">
-              <summary className="text-brand font-semibold text-[13px] hover:underline cursor-pointer select-none">
+              <summary className="text-brand cursor-pointer text-[13px] font-semibold select-none hover:underline">
                 Going home? Turn off several days at once
               </summary>
-              <div className="mt-3.5 pt-3.5 border-t border-line-2">
+              <div className="border-line-2 mt-3.5 border-t pt-3.5">
                 <MealRangeForm first={month.rules.firstEditable} last={month.rules.lastEditable} />
               </div>
             </details>
@@ -177,10 +177,10 @@ export default async function StudentMealsPage({
                     {formatPeriod(s.period)}
                   </Link>
                   <span className="text-right">
-                    <span className="tabular-nums font-semibold text-ink">{formatTaka(s.costPaisa)}</span>
+                    <span className="text-ink font-semibold tabular-nums">{formatTaka(s.costPaisa)}</span>
                     <span
                       className={cn(
-                        "block text-[11.5px] tabular-nums font-medium",
+                        "block text-[11.5px] font-medium tabular-nums",
                         s.differencePaisa > 0 ? "text-bad" : "text-ok",
                       )}
                     >
@@ -203,9 +203,9 @@ export default async function StudentMealsPage({
 
 function Row({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
   return (
-    <div className="flex justify-between items-center gap-3">
-      <span className={bold ? "font-bold text-ink" : "text-muted text-[13px]"}>{label}</span>
-      <span className={cn("tabular-nums text-ink", bold ? "font-bold text-[14px]" : "font-normal")}>{value}</span>
+    <div className="flex items-center justify-between gap-3">
+      <span className={bold ? "text-ink font-bold" : "text-muted text-[13px]"}>{label}</span>
+      <span className={cn("text-ink tabular-nums", bold ? "text-[14px] font-bold" : "font-normal")}>{value}</span>
     </div>
   );
 }

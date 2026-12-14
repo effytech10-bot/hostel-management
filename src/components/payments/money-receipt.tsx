@@ -1,5 +1,25 @@
+import { Arimo, Felipa, Kalam, Tinos } from "next/font/google";
 import { formatDate } from "@/lib/dates";
 import { formatTaka } from "@/lib/money";
+import "./money-receipt.css";
+
+/** Fonts of the printed receipt book: Times-like title, Arial-like "RECEIPT", chancery labels, pen-like values. */
+const serif = Tinos({
+  subsets: ["latin"],
+  weight: ["400", "700"],
+  style: ["normal", "italic"],
+  variable: "--rc-serif",
+});
+const sans = Arimo({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--rc-sans" });
+const script = Felipa({ subsets: ["latin"], weight: "400", variable: "--rc-script" });
+const hand = Kalam({ subsets: ["latin"], weight: ["400", "700"], variable: "--rc-hand" });
+
+/** The letterhead printed on the hostel's receipt book. */
+const LETTERHEAD = {
+  title: "Rangdhanu Chatrabash",
+  tagline: "A Safe Home for Notredamians",
+  address: "187,178, 175, 178/A, Arambag, Motijheel, Dhaka. Ph: 01867271100",
+};
 
 export type MoneyReceiptData = {
   orgName: string;
@@ -22,96 +42,116 @@ export type MoneyReceiptData = {
   voided: boolean;
 };
 
+/** Empty box when there is nothing, like an unfilled box on paper. */
 const money = (paisa: number) => (paisa === 0 ? "" : formatTaka(paisa, { symbol: false }));
 
-function Box({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+function Fill({ label, value, className }: { label: string; value: string; className?: string }) {
   return (
-    <div className={wide ? "col-span-2" : undefined}>
-      <div className="flex items-stretch border border-[#1d2a5c]">
-        <span className="w-[42%] shrink-0 border-r border-[#1d2a5c] px-2 py-1.5 text-[12.5px] italic">{label}</span>
-        <span className="min-h-[30px] flex-1 px-2 py-1.5 text-right text-[14px] font-semibold tabular-nums">
-          {value}
-        </span>
-      </div>
-    </div>
+    <>
+      <span className="mr-label">{label}</span>
+      <span className={`mr-fill ${className ?? ""}`}>
+        <span>{value}</span>
+      </span>
+    </>
   );
 }
 
-function Line({ label, value }: { label: string; value: string }) {
+function Box({
+  label,
+  value,
+  style,
+  small,
+}: {
+  label: string;
+  value: string;
+  style?: React.CSSProperties;
+  /** Long values (the token ID) are written smaller to fit the box. */
+  small?: boolean;
+}) {
   return (
-    <div className="flex items-end gap-2">
-      <span className="shrink-0 text-[13px] italic">{label} :</span>
-      <span className="min-h-[22px] flex-1 border-b border-dotted border-[#1d2a5c] px-1 text-[14px] font-semibold">
-        {value}
-      </span>
+    <div className="mr-box" style={style}>
+      <b>{label}</b>
+      <span style={small ? { fontSize: "1.55cqw" } : undefined}>{value}</span>
     </div>
   );
 }
 
 /**
- * The hostel's paper money receipt, with the same boxes: Rent, Meal, Pmb, Total M.b, L.Num, Amount,
- * Due Amount, Adv., Service C. The name of whoever saved the payment is printed as "Received by".
+ * The hostel's paper money receipt, drawn like the receipt book: one slip is the width of an A4 page and one
+ * third of its height. Boxes: Rent, Meal, Pmb, Total M.b, L.Num, Amount, Due Amount, Adv., Service C.
+ * Values are written in "pen" blue; the name of whoever saved the payment goes above "Received by".
  */
 export function MoneyReceipt({ r }: { r: MoneyReceiptData }) {
   return (
-    <article className="relative mx-auto w-full max-w-[440px] border border-[#1d2a5c] bg-white p-4 font-serif text-[#1d2a5c] print:max-w-none print:border-0">
-      {r.voided && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="border-bad text-bad/70 -rotate-12 rounded-md border-4 px-6 py-2 text-5xl font-bold">
-            VOID
-          </span>
+    <div className={`mr-wrap ${serif.variable} ${sans.variable} ${script.variable} ${hand.variable}`}>
+      <article className="mr" aria-label={`Money receipt ${r.receiptNo}`}>
+        <header className="mr-head">
+          <div className="mr-brand">
+            <div className="mr-title">{LETTERHEAD.title}</div>
+            <div className="mr-tag">{LETTERHEAD.tagline}</div>
+            <div className="mr-addr">{LETTERHEAD.address}</div>
+          </div>
+          <div className="mr-no" title={r.receiptNo}>
+            {r.receiptNo.replace(/^\D+/, "")}
+          </div>
+          <div className="mr-mark">
+            <div className="mr-money">MONEY</div>
+            <div className="mr-receipt">RECEIPT</div>
+          </div>
+        </header>
+
+        <div className="mr-row mr-date">
+          <Fill label="Date" value={formatDate(r.date)} />
         </div>
-      )}
-
-      <header className="flex items-start justify-between gap-3 border-b border-[#1d2a5c] pb-2">
-        <p className="text-[19px] leading-tight font-bold">{r.orgName}</p>
-        <p className="shrink-0 text-right leading-none">
-          <span className="block text-[9px] tracking-[0.45em]">MONEY</span>
-          <span className="text-[19px] font-bold tracking-wide">RECEIPT</span>
-        </p>
-      </header>
-
-      <div className="mt-2 flex items-end justify-between gap-3">
-        <span className="font-mono text-[15px] font-semibold text-[#161a2e]">{r.receiptNo}</span>
-        <span className="w-1/2">
-          <Line label="Date" value={formatDate(r.date)} />
-        </span>
-      </div>
-
-      <div className="mt-3 flex flex-col gap-2.5">
-        <Line label="Name" value={r.name} />
-        <div className="grid grid-cols-2 gap-3">
-          <Line label="Building No." value={r.buildingNo} />
-          <Line label="Room No." value={r.roomNo} />
+        <div className="mr-row mr-name">
+          <Fill label="Name :" value={r.name} />
         </div>
-        <Line label="Month" value={r.month} />
-      </div>
+        <div className="mr-row mr-bld">
+          <Fill label="Building No. :" value={r.buildingNo} />
+          <Fill label="Room No.:" value={r.roomNo} />
+          <Fill label="Month :" value={r.month} />
+        </div>
 
-      <p className="mt-4 mb-1.5 text-[13px] italic">Payment Category</p>
-      <div className="grid grid-cols-2 gap-2">
-        <Box label="Rent" value={money(r.rentPaisa)} />
-        <Box label="Meal" value={money(r.mealPaisa)} />
-        <Box label="Pmb" value={money(r.preMealPaisa)} />
-        <Box label="Total M.b" value={money(r.mealPaisa)} />
-        <Box label="L.Num" value={r.tokenId} wide />
-        <Box label="Adv." value={money(r.advancePaisa)} />
-        <Box label="Service C." value={money(r.servicePaisa)} />
-        <Box label="Amount" value={formatTaka(r.amountPaisa, { symbol: false })} />
-        <Box label="Due Amount" value={formatTaka(r.duePaisa, { symbol: false })} />
-      </div>
+        <div className="mr-row mr-cat">
+          <span className="mr-label">Payment Category</span>
+          <div className="mr-boxes">
+            <Box label="Rent" value={money(r.rentPaisa)} />
+            <Box label="Meal" value={money(r.mealPaisa)} />
+            <Box label="Pmb" value={money(r.preMealPaisa)} />
+            <Box label="Total M.b" value={money(r.mealPaisa)} />
+            <Box label="L.Num" value={r.tokenId} small />
+          </div>
+        </div>
 
-      <footer className="mt-9 flex items-end justify-between gap-6 text-[12px] italic">
-        <span className="w-[42%] border-t border-dotted border-[#1d2a5c] pt-1">Student&apos;s Sign.</span>
-        <span className="w-[42%] text-center">
-          <span
-            className="block truncate pb-0.5 text-[17px] not-italic"
-            style={{ fontFamily: '"Segoe Script", "Brush Script MT", "Lucida Handwriting", cursive' }}
-          >
-            {r.receivedBy}
+        <div className="mr-row mr-amt">
+          <span className="mr-label">Amount</span>
+          <span className="mr-plain" style={{ width: "17%" }}>
+            {formatTaka(r.amountPaisa, { symbol: false })}
           </span>
-          <span className="block border-t border-dotted border-[#1d2a5c] pt-1">Received by</span>
-        </span>
-      </footer>
-    </article>
+          <span className="mr-label">Due Amount</span>
+          <span className="mr-plain" style={{ width: "17%" }}>
+            {formatTaka(r.duePaisa, { symbol: false })}
+          </span>
+          <Box label="Adv." value={money(r.advancePaisa)} style={{ width: "18%" }} />
+          <Box label="Service C." value={money(r.servicePaisa)} style={{ width: "22%" }} />
+        </div>
+
+        <footer className="mr-foot">
+          <div className="mr-sign" style={{ width: "20%" }}>
+            Student&apos;s Sign.
+          </div>
+          <div className="mr-sign" style={{ width: "20%" }}>
+            <i>{r.receivedBy}</i>
+            Received by
+          </div>
+        </footer>
+
+        {r.voided && (
+          <div className="mr-void">
+            <span>VOID</span>
+          </div>
+        )}
+      </article>
+    </div>
   );
 }

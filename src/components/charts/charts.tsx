@@ -9,16 +9,16 @@ import Link from "next/link";
  */
 
 export const CHART = {
-  in: "#3340b0",
-  owed: "#c9581a",
-  breakfast: "#eb6834",
-  lunch: "#2a78c8",
-  dinner: "#0f8a6a",
-  ink: "#161a2e",
-  muted: "#666d8c",
-  faint: "#a3a8c0",
-  grid: "#eceef5",
-  axis: "#e0e3ee",
+  in: "#2a56a0",
+  owed: "#b8651f",
+  breakfast: "#c9781f",
+  lunch: "#2f62b0",
+  dinner: "#0a8a6a",
+  ink: "#1d232b",
+  muted: "#6b6559",
+  faint: "#b3a893",
+  grid: "#ede3d2",
+  axis: "#dccdb3",
 } as const;
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

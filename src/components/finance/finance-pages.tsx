@@ -1,3 +1,4 @@
+import { Scale, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -238,28 +239,40 @@ async function Overview({
   const d = await getFinanceOverview(actor, period);
   const month = formatPeriod(period);
   const when = d.isCurrent ? "now" : `at the end of ${month}`;
-  const match = d.totals.inHandPaisa + d.totals.wastePaisa === d.totals.accountsPaisa;
+  const outside = d.totals.wastePaisa + d.totals.stakeholdersPaisa;
+  const match = d.totals.inHandPaisa + outside === d.totals.accountsPaisa;
+  const extras = [d.totals.wastePaisa ? "Waste" : null, d.totals.stakeholdersPaisa ? "money with stakeholders" : null]
+    .filter(Boolean)
+    .join(" + ");
 
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <KpiTile
+          icon={TrendingUp}
           label={`Earned in ${month}`}
           value={tk(d.totals.incomePaisa)}
           note="Rent + meals eaten + service charge"
         />
         <KpiTile
+          icon={TrendingDown}
           label={`Spent in ${month}`}
           value={tk(d.totals.expensePaisa)}
           note="All expenses of the three accounts"
         />
         <KpiTile
+          icon={Scale}
           label={d.totals.profitPaisa >= 0 ? "Profit" : "Loss"}
           value={tk(Math.abs(d.totals.profitPaisa))}
           tone={d.totals.profitPaisa >= 0 ? "green" : "red"}
           note="Earned − spent"
         />
-        <KpiTile label={`Money in hand ${when}`} value={tk(d.totals.inHandPaisa)} note="Cash + bKash / Nagad + bank" />
+        <KpiTile
+          icon={Wallet}
+          label={`Money in hand ${when}`}
+          value={tk(d.totals.inHandPaisa)}
+          note="Cash + bKash / Nagad + bank"
+        />
       </div>
 
       {d.meal.ratesMissing && (
@@ -372,27 +385,53 @@ async function Overview({
                   <TableCell className="text-right font-semibold tabular-nums">{tk(d.waste.closingPaisa)}</TableCell>
                 </TableRow>
               )}
-              <TableRow className="bg-surface-2 font-bold">
+              {d.stakeholders.closingPaisa !== 0 && (
+                <TableRow>
+                  <TableCell>
+                    <Link href="/admin/stakeholders" className="text-brand font-medium hover:underline">
+                      With stakeholders
+                    </Link>
+                    <span className="text-muted-foreground ml-1.5 text-xs">taken − put back</span>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{tk(d.stakeholders.openingPaisa)}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {tk(Math.max(0, d.stakeholders.duringPaisa))}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {tk(Math.max(0, -d.stakeholders.duringPaisa))}
+                  </TableCell>
+                  <TableCell className="text-right font-semibold tabular-nums">
+                    {tk(d.stakeholders.closingPaisa)}
+                  </TableCell>
+                </TableRow>
+              )}
+              <TableRow pin="bottom" className="bg-surface-2 font-bold">
                 <TableCell>Total</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {tk(d.wallets.reduce((s, w) => s + w.openingPaisa, 0) + d.waste.openingPaisa)}
+                  {tk(
+                    d.wallets.reduce((s, w) => s + w.openingPaisa, 0) +
+                      d.waste.openingPaisa +
+                      d.stakeholders.openingPaisa,
+                  )}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {tk(d.wallets.reduce((s, w) => s + w.inPaisa, 0) + d.waste.duringPaisa)}
+                  {tk(
+                    d.wallets.reduce((s, w) => s + w.inPaisa, 0) +
+                      d.waste.duringPaisa +
+                      Math.max(0, d.stakeholders.duringPaisa),
+                  )}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {tk(d.wallets.reduce((s, w) => s + w.outPaisa, 0))}
+                  {tk(d.wallets.reduce((s, w) => s + w.outPaisa, 0) + Math.max(0, -d.stakeholders.duringPaisa))}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {tk(d.totals.inHandPaisa + d.totals.wastePaisa)}
-                </TableCell>
+                <TableCell className="text-right tabular-nums">{tk(d.totals.inHandPaisa + outside)}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
           <Note variant={match ? "ok" : "bad"} className="mt-3">
             {match
-              ? `✓ The three accounts together (${tk(d.totals.accountsPaisa)}) are equal to the money kept in cash, bKash and bank${d.totals.wastePaisa ? " plus Waste" : ""}.`
-              : `The three accounts together are ${tk(d.totals.accountsPaisa)} but cash + bKash + bank${d.totals.wastePaisa ? " + Waste" : ""} is ${tk(d.totals.inHandPaisa + d.totals.wastePaisa)}. Tell the developer.`}
+              ? `✓ The three accounts together (${tk(d.totals.accountsPaisa)}) are equal to the money kept in cash, bKash and bank${extras ? ` plus ${extras}` : ""}.`
+              : `The three accounts together are ${tk(d.totals.accountsPaisa)} but cash + bKash + bank${extras ? ` + ${extras}` : ""} is ${tk(d.totals.inHandPaisa + outside)}. Tell the developer.`}
           </Note>
         </CardContent>
       </Card>
@@ -564,6 +603,8 @@ const KIND_BADGE = {
   transfer_out: { label: "Transfer", variant: "info" },
   transfer_in: { label: "Transfer", variant: "info" },
   transfer_waste: { label: "Waste", variant: "warn" },
+  stakeholder_withdraw: { label: "Stakeholder took", variant: "gold" },
+  stakeholder_deposit: { label: "Stakeholder put in", variant: "info" },
 } as const;
 
 /** Expenses & owner money: its own page in the menu (admin). */
@@ -581,8 +622,8 @@ export async function ExpensesPage({
   return (
     <>
       <PageHeader
-        title="Expenses & owner money"
-        description="Type every expense, and money the owner puts in or takes out. Each entry belongs to one of the three accounts."
+        title="Expenses & transfers"
+        description="Type every expense and every transfer between cash, bKash and bank. Each expense belongs to one of the three accounts."
       >
         <Button asChild variant="outline" size="sm">
           <Link href={href(addMonths(period, -1))}>← {formatPeriod(addMonths(period, -1))}</Link>
@@ -631,8 +672,8 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
   const transfers = live.filter((e) => e.kind === "transfer_out").length;
 
   return (
-    <div className="grid gap-5 xl:grid-cols-5">
-      <Card className="h-fit xl:col-span-2">
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+      <Card className="h-fit">
         <CardHeader>
           <div>
             <CardTitle>New entry</CardTitle>
@@ -652,7 +693,7 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
         </CardContent>
       </Card>
 
-      <Card className="xl:col-span-3">
+      <Card className="min-w-0">
         <CardHeader>
           <div>
             <CardTitle>Entries of {formatPeriod(period)}</CardTitle>
@@ -724,6 +765,14 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                         <>
                           {e.accountName} → {arrivedIn.get(e.transferId ?? "") ?? "?"}
                         </>
+                      ) : e.kind === "stakeholder_withdraw" ? (
+                        <>
+                          {e.accountName} → {e.stakeholderName}
+                        </>
+                      ) : e.kind === "stakeholder_deposit" ? (
+                        <>
+                          {e.stakeholderName} → {e.accountName}
+                        </>
                       ) : (
                         e.accountName
                       )}
@@ -761,6 +810,7 @@ const TYPE_LABEL: Record<CashbookType, string> = {
   refund: "Refunds",
   expense: "Expenses",
   owner: "Owner money",
+  stakeholder: "Stakeholders",
   transfer: "Transfers",
   credit: "Credit moved",
 };
@@ -818,7 +868,8 @@ async function Cashbook({
         <div>
           <CardTitle>Cash book · {formatPeriod(period)}</CardTitle>
           <CardDescription>
-            Every transaction, one line each: payments, refunds, expenses, owner money and transfers. Showing: {what}.
+            Every transaction, one line each: payments, refunds, expenses, stakeholder money and transfers. Showing:{" "}
+            {what}.
           </CardDescription>
         </div>
         <div className="flex flex-col gap-2">
@@ -838,7 +889,9 @@ async function Cashbook({
             ])}
           {group("Type", [
             { key: "all", label: "All", href: href({ type: "all" }), active: !filter.type },
-            ...CASHBOOK_TYPES.filter((t) => t !== "credit" || filter.fund).map((t) => ({
+            ...CASHBOOK_TYPES.filter((t) =>
+              t === "credit" ? !!filter.fund : t === "stakeholder" ? !filter.fund : true,
+            ).map((t) => ({
               key: t,
               label: TYPE_LABEL[t],
               href: href({ type: t }),
@@ -863,7 +916,7 @@ async function Cashbook({
           </TableHeader>
           <TableBody>
             {showBalance && (
-              <TableRow className="bg-surface-2 font-semibold">
+              <TableRow pin="top" className="bg-surface-2 font-semibold">
                 <TableCell colSpan={7}>Balance at the start of the month</TableCell>
                 <TableCell className="text-right tabular-nums">{tk(book.openingPaisa)}</TableCell>
               </TableRow>
@@ -906,7 +959,7 @@ async function Cashbook({
                 </TableCell>
               </TableRow>
             )}
-            <TableRow className="bg-surface-2 font-bold">
+            <TableRow pin="bottom" className="bg-surface-2 font-bold">
               <TableCell colSpan={5}>
                 {showBalance ? `Total · balance on ${formatDate(book.asOf)}` : `Total · ${book.rows.length} lines`}
               </TableCell>
@@ -920,7 +973,7 @@ async function Cashbook({
           <p className="text-muted-foreground mt-3 text-[12px]">
             All accounts: student credit moved between Rent, Meal and Service is not shown (no money moved); choose an
             account to see it. Transfers between cash, bKash and bank show on both sides; what did not arrive goes to
-            Waste.
+            Waste. Money a stakeholder takes or puts back changes the cash, not the three accounts.
           </p>
         )}
       </CardContent>

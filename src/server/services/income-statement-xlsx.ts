@@ -334,9 +334,13 @@ export async function incomeStatementWorkbook(actor: SessionUser, period: Period
           ? "Owner took out"
           : e.kind === "owner_deposit"
             ? "Owner put in"
-            : e.kind === "transfer_out"
-              ? "Transfer out"
-              : "Transfer in";
+            : e.kind === "stakeholder_withdraw"
+              ? `Stakeholder took · ${e.stakeholderName ?? ""}`
+              : e.kind === "stakeholder_deposit"
+                ? `Stakeholder put in · ${e.stakeholderName ?? ""}`
+                : e.kind === "transfer_out"
+                  ? "Transfer out"
+                  : "Transfer in";
     const r = ex.addRow([
       e.entryDate,
       e.voucherNo,

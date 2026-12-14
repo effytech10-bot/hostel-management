@@ -5,9 +5,9 @@ const W = 960;
 const NODE_W = 12;
 const GAP = 16;
 const X = { left: 200, middle: 474, right: 748 };
-const INK = "#161a2e";
-const MUTED = "#666d8c";
-const NEUTRAL = "#3a405c";
+const INK = "#1d232b";
+const MUTED = "#6b6559";
+const NEUTRAL = "#3c4654";
 
 type Placed = FlowNode & { y: number; h: number; ly: number };
 

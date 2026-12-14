@@ -1,4 +1,5 @@
 import {
+  Activity,
   ArrowRight,
   Ban,
   Banknote,
@@ -20,6 +21,7 @@ import {
   Ticket,
   Undo2,
   UserCog,
+  UserMinus,
   UserPlus,
   Users,
   Utensils,
@@ -226,17 +228,20 @@ export async function AuditReport({ actor, area, p }: { actor: SessionUser; area
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         <KpiTile
+          icon={Activity}
           label={filtered ? "মোট ঘটনা (এই ফিল্টারে)" : "মোট ঘটনা"}
           value={summary.total}
           className="col-span-2 md:col-span-1"
         />
         <KpiTile
+          icon={Banknote}
           label="টাকা নেওয়া হয়েছে"
           value={summary.payments}
           note="বার"
           href={`${base}${reportQuery({ ...keep, cat: "money" })}`}
         />
         <KpiTile
+          icon={Ban}
           label="পেমেন্ট বাতিল"
           value={summary.voids}
           note="বার"
@@ -244,6 +249,7 @@ export async function AuditReport({ actor, area, p }: { actor: SessionUser; area
           href={`${base}${reportQuery({ ...keep, cat: "money" })}`}
         />
         <KpiTile
+          icon={UserPlus}
           label="নতুন ভর্তি"
           value={summary.admits}
           note="জন"
@@ -251,6 +257,7 @@ export async function AuditReport({ actor, area, p }: { actor: SessionUser; area
           href={`${base}${reportQuery({ ...keep, cat: "student" })}`}
         />
         <KpiTile
+          icon={UserMinus}
           label="ছেড়ে গেছে"
           value={summary.leaves}
           note="জন"

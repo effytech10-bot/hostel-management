@@ -1,4 +1,16 @@
-import { Download } from "lucide-react";
+import {
+  ArrowDownCircle,
+  ArrowUpCircle,
+  Banknote,
+  CircleAlert,
+  Download,
+  HandCoins,
+  PiggyBank,
+  ReceiptText,
+  Scale,
+  ShieldCheck,
+  UtensilsCrossed,
+} from "lucide-react";
 import Link from "next/link";
 import { CHART, Columns, compact, RowBars, shortDate, shortMonth, type Column } from "@/components/charts/charts";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -185,15 +197,17 @@ async function DuesReport({ actor, area, p, buildings = [] }: Props) {
       </FilterBar>
 
       <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-4">
-        <KpiTile label={`Total due (${t.withDue} ${who})`} value={money(t.duePaisa)} tone="red" />
+        <KpiTile icon={CircleAlert} label={`Total due (${t.withDue} ${who})`} value={money(t.duePaisa)} tone="red" />
         <KpiTile
+          icon={HandCoins}
           label={`Credit to students (${t.withCredit})`}
           value={money(t.creditPaisa)}
           tone="green"
           note="Hostel owes this back or it goes to next bill"
         />
-        <KpiTile label="Net" value={money(t.duePaisa - t.creditPaisa)} />
+        <KpiTile icon={Scale} label="Net" value={money(t.duePaisa - t.creditPaisa)} />
         <KpiTile
+          icon={ShieldCheck}
           label="Student advance held"
           value={money(t.advanceHeldPaisa)}
           note="Not income: belongs to students until they leave"
@@ -221,6 +235,7 @@ async function DuesReport({ actor, area, p, buildings = [] }: Props) {
                 {[...data.byBuilding, { ...t, buildingCode: "All buildings" }].map((b) => (
                   <TableRow
                     key={b.buildingCode}
+                    pin={b.buildingCode === "All buildings" ? "bottom" : undefined}
                     className={b.buildingCode === "All buildings" ? "bg-surface-2 font-bold" : ""}
                   >
                     <TableCell>{b.buildingCode}</TableCell>
@@ -362,10 +377,16 @@ async function CollectionsReport({ actor, area, p, buildings = [] }: Props) {
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div className="grid flex-1 grid-cols-1 gap-3.5 sm:grid-cols-2 md:max-w-lg">
           <KpiTile
+            icon={Banknote}
             label={`Collected ${p.from === p.to ? `on ${p.from}` : `${p.from} → ${p.to}`}`}
             value={money(data.totalPaisa)}
           />
-          <KpiTile label="Receipts" value={String(data.count)} note="Voided receipts are not counted" />
+          <KpiTile
+            icon={ReceiptText}
+            label="Receipts"
+            value={String(data.count)}
+            note="Voided receipts are not counted"
+          />
         </div>
         <div className="flex gap-2">
           <Button asChild variant="outline" size="sm">
@@ -457,10 +478,15 @@ async function MealsReport({ actor, area, p, buildings = [] }: Props) {
       ) : (
         <>
           <div className="mb-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 md:grid-cols-5">
-            <KpiTile label="Meal cost" value={money(t.costPaisa)} note={`${t.students} students`} />
-            <KpiTile label="Meal deposit taken" value={money(t.depositPaisa)} />
-            <KpiTile label="Students must pay more" value={money(t.studentsOwePaisa)} tone="red" />
-            <KpiTile label="Students get back" value={money(t.hostelOwesPaisa)} tone="green" />
+            <KpiTile
+              icon={UtensilsCrossed}
+              label="Meal cost"
+              value={money(t.costPaisa)}
+              note={`${t.students} students`}
+            />
+            <KpiTile icon={PiggyBank} label="Meal deposit taken" value={money(t.depositPaisa)} />
+            <KpiTile icon={ArrowUpCircle} label="Students must pay more" value={money(t.studentsOwePaisa)} tone="red" />
+            <KpiTile icon={ArrowDownCircle} label="Students get back" value={money(t.hostelOwesPaisa)} tone="green" />
             <KpiTile
               label="Net"
               value={`${t.netPaisa < 0 ? "−" : ""}${money(Math.abs(t.netPaisa))}`}

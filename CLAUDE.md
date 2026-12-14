@@ -101,7 +101,18 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       cash-bKash-bank balances), Cash book (every transaction, filters: account / kept in / type; `getCashbookDetail`), Income statement (Actual = cash in/out, default; Theoretical = earned/spent), Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
       Meal card compares expected meals with meals eaten; Rent card compares rent charged with rent received.
     - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: three accounts = cash + bKash + bank + Waste. Migrations 0013, 0014.
-    - Expenses & owner money is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
+    - Expenses & transfers is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
+    - **Stakeholders** (14 Dec 2026, migration 0015, applied on live): `stakeholders` table (name, `share_bp` basis
+      points, `sort_order`); Settings → Stakeholders saves the whole list, the last one is always 100% minus the
+      others. Each month's **Actual** net income (all accounts: students' payments − refunds − expenses, see
+      `actualNetByMonth`) is split by the shares (`domain/stakeholders.ts` `splitByShares`, last one takes the
+      rounding). Money a stakeholder takes / puts back is a `stakeholder_withdraw` / `stakeholder_deposit` row
+      (fund NULL, `stakeholder_id`), like a transfer between a cash box and the stakeholder: the three accounts do
+      not change, the cash book shows it. Checks now: 3 accounts = cash + bKash + bank + Waste + money with
+      stakeholders; the balance sheet lowers equity by the stakeholders' drawings. Page `/admin/stakeholders`
+      (`components/stakeholders/`, `services/stakeholders.ts`). The old "Owner took / put money" options are gone
+      from the form (validation only accepts `expense`); old owner rows still count. The demo's owner rows were
+      turned into stakeholder money (`scripts/demo-data.ts --phase stakeholders`).
     - Profit: Rent = rent charged, Meal = meals eaten × rate (not the deposit), Service = service + other
       charges. Advance is the student's money, never income. Owner took / put money changes balance, not profit.
     - Two checks shown on screen must always hold: the 3 accounts = cash + bKash + bank, and
@@ -114,6 +125,41 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       (`acct=rent|meal|service|all`) and the span (`scope=month|all`). Code: `domain/income-statement.ts`,
       `getIncomeStatement`, `components/finance/income-statement-view.tsx`; Excel: `income-statement-xlsx.ts`.
       Shared charts used elsewhere live in `components/charts/charts.tsx`.
+
+15. **Brand & look** (14 Dec 2026): the logo is "রংধনু ছাত্রাবাস" in white with a yellow `#FFF200` anusvara on a
+    transparent background (no red box), drawn as vector outlines (Atma Bold) in
+    `src/components/brand/logo-paths.ts`. Use `LogoBadge` (two lines), `LogoLine` (one line) or `LogoMark` ("রং")
+    from `src/components/brand/logo.tsx`, only on dark surfaces. Files for other uses: `public/brand/`
+    (transparent PNG + SVG). App icons (`src/app/icon.png`, `apple-icon.png`, `favicon.ico`) put the mark on the
+    night colour. Colours: cream page base, night sidebar, bronze details, logo yellow (`sun` tokens) and white
+    for highlights on dark surfaces (active menu item, page icon, hero). No brand red anywhere (owner, 14 Dec
+    2026); red is only the `bad` colour for dues, losses, errors and cancel.
+
+16. **Tables page themselves** (14 Dec 2026): `TableBody` in `src/components/ui/table.tsx` shows 10 rows per page
+    (20 / 50 / 100 can be picked) once a table has more than 10 rows. Mark total / opening rows with
+    `<TableRow pin="top|bottom">` so they show on every page; `pageSize={0}` turns it off. Rows of other pages are
+    hidden, not removed, so form fields inside them still submit and running balances stay right. `focusIndex`
+    opens the page that holds a given row (the student meal calendar opens on today). The meal entry grid, the
+    student meal calendar and the import preview use `TableBody` too; only the paper token is not paged.
+
+17. **Money receipt = the paper receipt book** (14 Dec 2026, owner's photo): `money-receipt.tsx` + `.css`. One slip is
+    A4 width × one third of A4 height (sizes in `cqw`, so screen and print match); printing puts it on the top
+    third of an A4 page (`@page` set on `/receipts/[id]`). Letterhead (name, "A Safe Home for Notredamians",
+    address and phone) is the `LETTERHEAD` constant. Values are written in pen blue. Do not change the layout
+    unless asked.
+
+18. **Meals** (14 Dec 2026): sidebar Meals opens an overview of one day (`getMealDayOverview`: totals, each
+    building, next 7 days); daily entry moved to `/meals/daily`, monthly count is unchanged. Every student
+    profile has a "Meals" button → `/students/[id]/meals` (`getStudentMeals`): the same header buttons, the
+    month day by day, the **daily meal plan** (`setStudentMealPlan`: each meal ON/OFF every day from a date;
+    replaces later planned changes, keeps single-day changes) and "several days" (`setStudentMeals`). Admin and
+    cashier can change upcoming days only: from today to 31 days ahead, never a day settled on a token; past
+    days go through Daily entry. Office changes are marked as the office's (grey ✕).
+    Every meal change asks first (`useConfirm()`, rendered in a portal to `<body>` because `page-enter`
+    animates with a transform) and then shows a toast (`useToast()` in `src/components/ui/toast.tsx`). In the
+    daily grid each ON/OFF tap or "all on/off" is confirmed and saved at once (no separate Save button).
+    The holidays page was removed on request; existing `meal_holidays` rows still count and the services stay
+    (the demo script uses them), but they can no longer be added or removed from the app.
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.

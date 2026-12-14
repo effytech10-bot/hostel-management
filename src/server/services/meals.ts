@@ -585,3 +585,73 @@ export async function getMealReport(actor: SessionUser, period: Period, building
 function emptyTotals(): MealCounts {
   return { breakfast: 0, lunch: 0, dinner: 0, days: 0, halfUnits: 0 };
 }
+
+// ---------------------------------------------------------------------------
+// One day, every building (Meals → Overview)
+// ---------------------------------------------------------------------------
+
+/**
+ * Meals to cook on one day: per building and in total (holiday meals count as 0), and the meals of the next
+ * six days for planning the bazar.
+ */
+export async function getMealDayOverview(actor: SessionUser, date: DateString) {
+  assertRole(actor, "admin", "cashier");
+  const allowed = await accessibleBuildingIds(actor);
+  const list =
+    allowed && allowed.length === 0
+      ? []
+      : await db()
+          .select({ id: buildings.id, code: buildings.code, name: buildings.name })
+          .from(buildings)
+          .where(
+            allowed
+              ? and(eq(buildings.orgId, actor.orgId), inArray(buildings.id, allowed))
+              : and(eq(buildings.orgId, actor.orgId), eq(buildings.isActive, true)),
+          );
+  list.sort((a, b) => compareRoomNumbers(a.code, b.code));
+
+  const days = await Promise.all(list.map((b) => getMealDay(actor, b.id, date)));
+  const perBuilding = list.map((b, i) => {
+    const { rows, holidays } = days[i];
+    const count = (slot: MealSlot) => (holidays[slot] ? 0 : rows.filter((r) => !r.off.includes(slot)).length);
+    const breakfast = count("breakfast");
+    const lunch = count("lunch");
+    const dinner = count("dinner");
+    return {
+      ...b,
+      students: rows.length,
+      breakfast,
+      lunch,
+      dinner,
+      halfUnits: breakfast + 2 * (lunch + dinner),
+      /** Students with at least one meal off that day. */
+      someOff: rows.filter((r) => r.off.length > 0).length,
+      byStudent: rows.filter((r) => r.byStudent.length > 0).length,
+      holidays,
+    };
+  });
+  const sum = (k: "students" | "breakfast" | "lunch" | "dinner" | "halfUnits" | "someOff") =>
+    perBuilding.reduce((t, b) => t + b[k], 0);
+
+  // The next days, all these buildings together (meals planned now).
+  const ahead = Array.from({ length: 7 }, (_, i) => shiftDate(date, i));
+  const perDay = new Map<DateString, { breakfast: number; lunch: number; dinner: number }>();
+  const ids = list.map((b) => b.id);
+  for (const p of [...new Set(ahead.map(periodOf))])
+    if (ids.length) await computeMealCounts(db(), actor.orgId, p, ids, { perDay });
+
+  return {
+    date,
+    buildings: perBuilding,
+    totals: {
+      students: sum("students"),
+      breakfast: sum("breakfast"),
+      lunch: sum("lunch"),
+      dinner: sum("dinner"),
+      halfUnits: sum("halfUnits"),
+      someOff: sum("someOff"),
+    },
+    ahead: ahead.map((d) => ({ date: d, ...(perDay.get(d) ?? { breakfast: 0, lunch: 0, dinner: 0 }) })),
+  };
+}
+export type MealDayOverview = Awaited<ReturnType<typeof getMealDayOverview>>;

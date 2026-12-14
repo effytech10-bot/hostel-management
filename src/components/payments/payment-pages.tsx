@@ -1,3 +1,4 @@
+import { Banknote, Wallet } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -62,16 +63,16 @@ export async function PaymentsListPage({
 
       <form method="get" className="mb-4 flex flex-wrap items-end gap-2.5">
         <div className="flex flex-col gap-1">
-          <label className="text-[12.5px] font-semibold text-ink-2">From</label>
-          <Input type="date" name="from" defaultValue={from} className="w-auto h-9 text-[13.5px]" aria-label="From" />
+          <label className="text-ink-2 text-[12.5px] font-semibold">From</label>
+          <Input type="date" name="from" defaultValue={from} className="h-9 w-auto text-[13.5px]" aria-label="From" />
         </div>
         <div className="flex flex-col gap-1">
-          <label className="text-[12.5px] font-semibold text-ink-2">To</label>
-          <Input type="date" name="to" defaultValue={to} className="w-auto h-9 text-[13.5px]" aria-label="To" />
+          <label className="text-ink-2 text-[12.5px] font-semibold">To</label>
+          <Input type="date" name="to" defaultValue={to} className="h-9 w-auto text-[13.5px]" aria-label="To" />
         </div>
         <div className="flex flex-col gap-1">
-          <label className="text-[12.5px] font-semibold text-ink-2">Building</label>
-          <Select name="building" defaultValue={buildingId ?? ""} className="w-auto min-w-36 h-9 text-[13.5px]">
+          <label className="text-ink-2 text-[12.5px] font-semibold">Building</label>
+          <Select name="building" defaultValue={buildingId ?? ""} className="h-9 w-auto min-w-36 text-[13.5px]">
             <option value="">All buildings</option>
             {buildingList.map((b) => (
               <option key={b.id} value={b.id}>
@@ -81,8 +82,8 @@ export async function PaymentsListPage({
           </Select>
         </div>
         <div className="flex flex-col gap-1">
-          <label className="text-[12.5px] font-semibold text-ink-2">Account</label>
-          <Select name="account" defaultValue={accountId ?? ""} className="w-auto min-w-44 h-9 text-[13.5px]">
+          <label className="text-ink-2 text-[12.5px] font-semibold">Account</label>
+          <Select name="account" defaultValue={accountId ?? ""} className="h-9 w-auto min-w-44 text-[13.5px]">
             <option value="">All accounts</option>
             {accounts.map((a) => (
               <option key={a.id} value={a.id}>
@@ -96,13 +97,11 @@ export async function PaymentsListPage({
         </Button>
       </form>
 
-      <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 min-[1180px]:grid-cols-4 gap-3.5">
-        <KpiTile
-          label={`Total collected (${totals.count})`}
-          value={formatTaka(totals.totalPaisa)}
-        />
+      <div className="mb-4 grid grid-cols-1 gap-3.5 min-[1180px]:grid-cols-4 sm:grid-cols-2">
+        <KpiTile icon={Banknote} label={`Total collected (${totals.count})`} value={formatTaka(totals.totalPaisa)} />
         {totals.byAccount.map((a) => (
           <KpiTile
+            icon={Wallet}
             key={a.accountName}
             label={`${a.accountName} (${a.count})`}
             value={formatTaka(a.totalPaisa)}
@@ -142,7 +141,7 @@ export async function PaymentsListPage({
                       <Link
                         href={`/receipts/${r.id}`}
                         target="_blank"
-                        className="text-brand font-bold hover:underline font-mono"
+                        className="text-brand font-mono font-bold hover:underline"
                       >
                         {r.receiptNo}
                       </Link>
@@ -168,18 +167,20 @@ export async function PaymentsListPage({
                     <TableCell>
                       <Link
                         href={`${basePath.replace("/payments", "/students")}/${r.studentId}`}
-                        className="font-semibold text-ink hover:underline"
+                        className="text-ink font-semibold hover:underline"
                       >
                         {r.studentName}
                       </Link>{" "}
-                      <span className="text-muted-foreground text-xs font-mono">{r.studentCode}</span>
+                      <span className="text-muted-foreground font-mono text-xs">{r.studentCode}</span>
                     </TableCell>
                     <TableCell>{r.buildingCode ?? "—"}</TableCell>
                     <TableCell>{r.accountName}</TableCell>
                     <TableCell className="font-mono text-xs">{r.trxId ?? ""}</TableCell>
                     <TableCell className="text-muted-foreground">{r.receivedByName ?? ""}</TableCell>
                     <TableCell
-                      className={r.voidedAt ? "text-right tabular-nums line-through" : "text-right font-semibold tabular-nums"}
+                      className={
+                        r.voidedAt ? "text-right tabular-nums line-through" : "text-right font-semibold tabular-nums"
+                      }
                     >
                       {formatTaka(r.amountPaisa)}
                     </TableCell>
@@ -235,7 +236,9 @@ export async function TakePaymentPage({
         <CardHeader>
           <div>
             <CardTitle>Find student or token</CardTitle>
-            <CardDescription>Enter a student ID, phone number, or token code to open their payment form.</CardDescription>
+            <CardDescription>
+              Enter a student ID, phone number, or token code to open their payment form.
+            </CardDescription>
           </div>
         </CardHeader>
         <CardContent>
@@ -254,16 +257,16 @@ export async function TakePaymentPage({
             <CardDescription>Select a student to open their newest token.</CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <ul className="divide-y divide-line-2">
+            <ul className="divide-line-2 divide-y">
               {results.rows.map((s) => (
                 <li key={s.id}>
                   <Link
                     href={`${basePath}/new?find=${encodeURIComponent(s.studentCode)}`}
-                    className="hover:bg-surface-2 transition-colors flex items-center justify-between gap-3 px-4 py-3"
+                    className="hover:bg-surface-2 flex items-center justify-between gap-3 px-4 py-3 transition-colors"
                   >
                     <span>
-                      <span className="font-semibold text-ink">{s.fullName}</span>{" "}
-                      <span className="text-muted-foreground text-xs font-mono">
+                      <span className="text-ink font-semibold">{s.fullName}</span>{" "}
+                      <span className="text-muted-foreground font-mono text-xs">
                         ID {s.studentCode} · {s.phone}
                       </span>
                     </span>

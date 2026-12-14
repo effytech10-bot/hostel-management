@@ -1,3 +1,4 @@
+import { HeroArt } from "@/components/layout/hero-art";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,23 +19,26 @@ export function seatText(me: MyStudent) {
 /** Photo, name, ID and seat. Matches prototype student profile strip. */
 export function StudentStrip({ me }: { me: MyStudent }) {
   return (
-    <div className="flex items-center gap-3">
+    <div className="hero relative flex items-center gap-3.5 overflow-hidden rounded-[20px] p-4 shadow-[0_18px_40px_-22px_rgba(16,20,24,0.8)]">
+      <div aria-hidden className="hero-grid absolute inset-0" />
+      <div aria-hidden className="hero-sheen" />
+      <HeroArt className="animate-float pointer-events-none absolute -right-6 -bottom-4 h-[96px] w-auto opacity-60" />
       {me.photoUrl ? (
         // Signed, short-lived URL from private storage: next/image would cache it, so a plain img is used.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={me.photoUrl} alt="" className="size-14 shrink-0 rounded-full border border-line object-cover" />
+        <img src={me.photoUrl} alt="" className="relative size-14 shrink-0 rounded-full object-cover ring-2 ring-[#b08d57]/80" />
       ) : (
         <div
-          className="grid size-14 shrink-0 place-items-center rounded-full text-[20px] font-bold text-white select-none"
-          style={{ backgroundColor: "#c9581a" }}
+          className="relative grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#d2b382] via-[#b08d57] to-[#85663a] text-[22px] font-extrabold text-[#101418] ring-2 ring-white/15 select-none"
         >
           {me.fullName[0]?.toUpperCase() ?? "S"}
         </div>
       )}
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[16px] font-bold text-ink leading-tight">{me.fullName}</p>
-        <p className="text-muted text-[12.5px] mt-0.5 truncate">
-          ID <span className="font-mono font-medium text-ink-2">{me.studentCode}</span>
+      <div className="relative min-w-0 flex-1">
+        <p className="text-[10.5px] font-semibold tracking-[0.16em] text-[#dcc9a6]/75 uppercase">Welcome</p>
+        <p className="truncate text-[18px] leading-tight font-extrabold tracking-tight text-[#fbf6ee]">{me.fullName}</p>
+        <p className="mt-0.5 truncate text-[12.5px] text-[#fbf6ee]/65">
+          ID <span className="font-mono font-medium text-[#dcc9a6]">{me.studentCode}</span>
           {seatText(me) ? ` · ${seatText(me)}` : ""}
         </p>
         {me.status === "left" && (
@@ -51,7 +55,7 @@ export function StudentStrip({ me }: { me: MyStudent }) {
 export function DueNow({ totalPaisa }: { totalPaisa: number }) {
   if (totalPaisa > 0) {
     return (
-      <div className="rounded-[14px] p-4 bg-[#fdecec] text-[#7f1d1d] shadow-xs">
+      <div className="border-bad-line relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#fbeeec] to-[#f7dcd7] p-5 text-[#7f1d1d] shadow-card">
         <p className="text-[13px] font-medium leading-none mb-1.5">You need to pay</p>
         <p className="text-[32px] font-bold tabular-nums leading-none tracking-tight">{formatTaka(totalPaisa)}</p>
       </div>
@@ -59,7 +63,7 @@ export function DueNow({ totalPaisa }: { totalPaisa: number }) {
   }
   if (totalPaisa < 0) {
     return (
-      <div className="rounded-[14px] p-4 bg-[#e8f7ed] text-[#14532d] shadow-xs">
+      <div className="border-ok-line relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#edf6ee] to-[#d9eedc] p-5 text-[#14532d] shadow-card">
         <p className="text-[13px] font-medium leading-none mb-1.5">Nothing to pay. You have extra (credit)</p>
         <p className="text-[32px] font-bold tabular-nums leading-none tracking-tight">{formatTaka(-totalPaisa)}</p>
         <p className="mt-1.5 text-[11.5px] opacity-85">This will be used for your next bill.</p>
@@ -67,7 +71,7 @@ export function DueNow({ totalPaisa }: { totalPaisa: number }) {
     );
   }
   return (
-    <div className="rounded-[14px] p-4 bg-[#e8f7ed] text-[#14532d] shadow-xs">
+    <div className="border-ok-line relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#edf6ee] to-[#d9eedc] p-5 text-[#14532d] shadow-card">
       <p className="text-[13px] font-medium leading-none mb-1.5">Nothing to pay</p>
       <p className="text-[32px] font-bold leading-none tracking-tight">All paid ✓</p>
     </div>

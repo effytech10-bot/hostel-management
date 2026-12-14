@@ -56,3 +56,27 @@ export const dailyMealSchema = z.object({
   slot,
   on: z.enum(["true", "false"]).transform((v) => v === "true"),
 });
+
+/** The office turning one student's meals on or off for one day or a range of upcoming days. */
+export const officeMealsSchema = z
+  .object({
+    studentId: z.uuid(),
+    from: dateString,
+    to: dateString,
+    slots: z.array(slot).min(1, "Tick at least one meal"),
+    on: z.enum(["true", "false"]).transform((v) => v === "true"),
+  })
+  .refine((v) => v.to >= v.from, { path: ["to"], message: "End date must be on or after the start date" });
+export type OfficeMealsInput = z.infer<typeof officeMealsSchema>;
+
+const onOff = z.enum(["on", "off"]).transform((v) => v === "on");
+
+/** The office setting a student's daily meal plan (each meal ON or OFF every day) from a date. */
+export const officeMealPlanSchema = z.object({
+  studentId: z.uuid(),
+  from: dateString,
+  breakfast: onOff,
+  lunch: onOff,
+  dinner: onOff,
+});
+export type OfficeMealPlanInput = z.infer<typeof officeMealPlanSchema>;

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, Banknote, CalendarCheck2, CheckCircle2, CircleAlert, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { CHART, Columns, compact, dayTick, RowBars, shortDate, SplitBar } from "@/components/charts/charts";
 import { Badge } from "@/components/ui/badge";
@@ -22,18 +22,21 @@ export function DashboardView({ data, area, isAdmin }: { data: Data; area: strin
       {/* 4 KPI tiles in responsive grid */}
       <div className="grid grid-cols-1 gap-3.5 min-[1180px]:grid-cols-4 sm:grid-cols-2">
         <KpiTile
+          icon={Banknote}
           label="Collected today"
           value={formatTaka(data.collectedToday.totalPaisa)}
           note={`${data.collectedToday.count} receipt(s)`}
           href={`${area}/payments`}
         />
         <KpiTile
+          icon={CalendarCheck2}
           label={`Collected in ${formatPeriod(data.period)}`}
           value={formatTaka(data.collectedMonth.totalPaisa)}
           note={`${data.collectedMonth.count} receipt(s)`}
           href={`${reports}?r=collections`}
         />
         <KpiTile
+          icon={CircleAlert}
           label="Total due now"
           value={formatTaka(data.dues.duePaisa)}
           note={`${data.dues.withDue} of ${data.dues.students} current students`}
@@ -41,6 +44,7 @@ export function DashboardView({ data, area, isAdmin }: { data: Data; area: strin
           tone="red"
         />
         <KpiTile
+          icon={ShieldCheck}
           label="Student advance held"
           value={formatTaka(data.dues.advanceHeldPaisa)}
           note="Belongs to students, not income"

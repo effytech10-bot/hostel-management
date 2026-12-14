@@ -74,6 +74,12 @@ export async function BalanceSheetView({ actor, period }: { actor: SessionUser; 
         note: "e.g. bKash cash-out charges",
         paisa: -bs.wastePaisa,
       },
+      {
+        key: "stakeholders",
+        label: "Less: stakeholders' drawings",
+        note: "taken out minus put back",
+        paisa: -bs.stakeholdersPaisa,
+      },
     ]),
     { key: "retained", label: "Retained earnings", note: "profit from the start", paisa: bs.profitAllPaisa },
   ];

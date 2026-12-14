@@ -1,3 +1,4 @@
+import { BedDouble, BedSingle, Bookmark, DoorOpen, UserCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -67,11 +68,21 @@ export default async function BuildingPage({ params }: { params: Promise<{ build
       />
 
       <div className="mb-6 grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-5">
-        <KpiTile label="Rooms" value={String(rooms.length)} />
-        <KpiTile label="Seats" value={String(seatCount)} />
-        <KpiTile label="Occupied" value={String(occupied)} tone={occupied > 0 ? "default" : undefined} />
-        <KpiTile label="Vacant" value={String(vacant)} tone={vacant > 0 ? "green" : undefined} />
-        <KpiTile label="Reserved" value={String(reserved)} tone={reserved > 0 ? "default" : undefined} />
+        <KpiTile icon={DoorOpen} label="Rooms" value={String(rooms.length)} />
+        <KpiTile icon={BedDouble} label="Seats" value={String(seatCount)} />
+        <KpiTile
+          icon={UserCheck}
+          label="Occupied"
+          value={String(occupied)}
+          tone={occupied > 0 ? "default" : undefined}
+        />
+        <KpiTile icon={BedSingle} label="Vacant" value={String(vacant)} tone={vacant > 0 ? "green" : undefined} />
+        <KpiTile
+          icon={Bookmark}
+          label="Reserved"
+          value={String(reserved)}
+          tone={reserved > 0 ? "default" : undefined}
+        />
       </div>
 
       <Card className="mb-6">
@@ -85,10 +96,10 @@ export default async function BuildingPage({ params }: { params: Promise<{ build
         <CardContent className="flex flex-col gap-6">
           <BulkRoomsForm buildingId={building.id} />
           <details>
-            <summary className="text-brand font-semibold cursor-pointer text-xs select-none hover:underline">
+            <summary className="text-brand cursor-pointer text-xs font-semibold select-none hover:underline">
               Add a single room with a special number
             </summary>
-            <div className="mt-4 pt-4 border-t border-line-2">
+            <div className="border-line-2 mt-4 border-t pt-4">
               <SingleRoomForm buildingId={building.id} />
             </div>
           </details>
@@ -97,19 +108,20 @@ export default async function BuildingPage({ params }: { params: Promise<{ build
 
       {rooms.length === 0 ? (
         <Card className="mb-6">
-          <CardContent className="text-muted text-sm py-4">No rooms yet.</CardContent>
+          <CardContent className="text-muted py-4 text-sm">No rooms yet.</CardContent>
         </Card>
       ) : (
         <div className="mb-6 flex flex-col gap-6">
           <div className="flex flex-wrap items-center gap-4 text-xs">
-            <span className="inline-flex items-center gap-1.5 text-ink-2">
-              <span className="size-2.5 rounded-full border border-ok-line bg-ok-bg" /> Vacant
+            <span className="text-ink-2 inline-flex items-center gap-1.5">
+              <span className="border-ok-line bg-ok-bg size-2.5 rounded-full border" /> Vacant
             </span>
-            <span className="inline-flex items-center gap-1.5 text-ink-2">
-              <span className="size-2.5 rounded-full border border-warn-line bg-warn-bg" /> Reserved
+            <span className="text-ink-2 inline-flex items-center gap-1.5">
+              <span className="border-warn-line bg-warn-bg size-2.5 rounded-full border" /> Reserved
             </span>
-            <span className="inline-flex items-center gap-1.5 text-ink-2">
-              <span className="size-2.5 rounded-full border border-brand-100 bg-brand-50" /> Occupied (click to open student)
+            <span className="text-ink-2 inline-flex items-center gap-1.5">
+              <span className="border-brand-100 bg-brand-50 size-2.5 rounded-full border" /> Occupied (click to open
+              student)
             </span>
           </div>
           {groupByFloor(rooms).map(([floor, floorRooms]) => (

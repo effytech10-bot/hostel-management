@@ -21,8 +21,11 @@ export function splitTransfer(fromPaisa: Paisa, toPaisa: Paisa): { movedPaisa: P
 
 /** + when the entry puts money into the cash box / bKash / bank it names, − when it takes money out. */
 export function walletSign(kind: FinanceEntryKind): 1 | -1 {
-  return kind === "owner_deposit" || kind === "transfer_in" ? 1 : -1;
+  return kind === "owner_deposit" || kind === "transfer_in" || kind === "stakeholder_deposit" ? 1 : -1;
 }
 
 export const isTransferKind = (kind: FinanceEntryKind) =>
   kind === "transfer_out" || kind === "transfer_in" || kind === "transfer_waste";
+
+export const isStakeholderKind = (kind: FinanceEntryKind) =>
+  kind === "stakeholder_withdraw" || kind === "stakeholder_deposit";
