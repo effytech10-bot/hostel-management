@@ -738,6 +738,18 @@ const DEMO_CATEGORY: Record<string, string> = {
   "Repair & maintenance": "Others Expense",
 };
 
+/** No Waste (owner, 15 Dec 2026): every old transfer counts as fully arrived and its waste row is removed. */
+async function noWastePhase(sql: Sql, orgId: string) {
+  const rows = await sql`select id, transfer_id, amount_paisa from finance_entries
+    where org_id = ${orgId} and kind = 'transfer_waste' and voided_at is null and reverses_id is null`;
+  for (const w of rows) {
+    await sql`update finance_entries set amount_paisa = amount_paisa + ${w.amount_paisa}
+      where org_id = ${orgId} and transfer_id = ${w.transfer_id} and kind in ('transfer_out', 'transfer_in')`;
+    await sql`delete from finance_entries where id = ${w.id} and org_id = ${orgId}`;
+  }
+  console.log(`${rows.length} waste row(s) turned into full transfers.`);
+}
+
 /** Move the demo's saved expenses from the old category names to the cost-sheet heads. */
 async function categoriesPhase(sql: Sql, orgId: string) {
   let moved = 0;
@@ -807,6 +819,8 @@ async function main() {
       await detailsPhase(sql, orgId);
     } else if (values.phase === "categories") {
       await categoriesPhase(sql, orgId);
+    } else if (values.phase === "nowaste") {
+      await noWastePhase(sql, orgId);
     } else if (values.phase === "summary") {
       await summary(sql, orgId);
       if (values.to) {
@@ -830,7 +844,7 @@ async function main() {
         );
       }
     } else {
-      throw new Error("--phase wipe | setup | run | stakeholders | details | categories | summary");
+      throw new Error("--phase wipe | setup | run | stakeholders | details | categories | nowaste | summary");
     }
   } finally {
     await sql.end();
@@ -1317,8 +1331,10 @@ function buildEvents(): Ev[] {
     from: AccountKey,
     to: AccountKey,
     sent: number,
-    received: number,
-    what = "",
+    // The demo's old "received" and charge text are kept in the calls; the whole amount arrives now.
+    _received: number,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _what = "",
     note = "",
   ) =>
     add(date, 16 * 60 + between(0, 120), `transfer ${from}->${to}`, async (c) => {
@@ -1328,9 +1344,8 @@ function buildEvents(): Ev[] {
           requestId: randomUUID(),
           fromAccountId: c.accountId(from),
           toAccountId: c.accountId(to),
-          fromAmount: String(sent),
-          toAmount: String(received),
-          chargeTitle: what,
+          // The whole amount arrives (no Waste since 15 Dec 2026).
+          amount: String(sent),
           entryDate: date,
           note,
         }),

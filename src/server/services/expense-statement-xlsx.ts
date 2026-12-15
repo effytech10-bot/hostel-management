@@ -4,7 +4,7 @@ import { addMonths, formatPeriod, type Period } from "@/lib/dates";
 import type { SessionUser } from "@/server/auth/session";
 import { getExpenseStatement } from "./finance";
 
-/** The expense statement as Excel: a summary sheet and every segment's lines (expenses, stakeholders, refunds, Waste). */
+/** The expense statement as Excel: a summary sheet and every segment's lines (expenses, stakeholders, refunds). */
 
 const TAKA = '"৳"#,##0.00;[Red]-"৳"#,##0.00';
 const tk = (paisa: number) => paisa / 100;

@@ -10,7 +10,6 @@ import { FieldError, FormMessage } from "@/components/ui/form-message";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { dhakaDate } from "@/lib/dates";
-import { formatTaka, tryParseTaka } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { METHOD_LABEL } from "@/lib/validation/payments";
 import type { ActionState } from "@/server/errors";
@@ -21,7 +20,7 @@ const KINDS: { key: Kind; label: string; hint: string }[] = [
   {
     key: "transfer",
     label: "Transfer",
-    hint: "Money moved between cash, bKash and bank, e.g. bKash cashed out and handed over as cash. Not an expense; if less arrived, the difference goes to Waste.",
+    hint: "Money moved between cash, bKash and bank, e.g. bKash cashed out and handed over as cash. Not an expense: the whole amount arrives.",
   },
 ];
 
@@ -170,10 +169,7 @@ export function EntryForm({
 
 type Wallet = { id: string; name: string; method: keyof typeof METHOD_LABEL };
 
-/**
- * Money moved from one cash box / bKash / bank to another. "Received" follows "Sent" until it is changed;
- * when less arrived, the difference goes to Waste (no account pays it).
- */
+/** Money moved from one cash box / bKash / bank to another. The whole amount arrives. */
 function TransferForm({ accounts }: { accounts: Wallet[] }) {
   const [state, formAction, pending] = useActionState<EntryState, FormData>(createTransferAction, {});
   const [firstRequestId] = useState(() => crypto.randomUUID());
@@ -187,28 +183,15 @@ function TransferForm({ accounts }: { accounts: Wallet[] }) {
       accounts.find((a) => a.id !== firstFrom?.id)
     )?.id ?? "",
   );
-  const [sent, setSent] = useState("");
-  const [received, setReceived] = useState("");
-  const [receivedTouched, setReceivedTouched] = useState(false);
   const e = state.fieldErrors;
 
-  // After a save: empty the amounts (while rendering, not in an effect) and get a fresh request id.
-  const [seenSave, setSeenSave] = useState(state.saved);
-  if (state.saved !== seenSave) {
-    setSeenSave(state.saved);
-    setSent("");
-    setReceived("");
-    setReceivedTouched(false);
-  }
+  // After a save: empty the boxes and get a fresh request id.
   useEffect(() => {
     if (!state.saved) return;
     formRef.current?.reset();
     if (requestIdRef.current) requestIdRef.current.value = crypto.randomUUID();
   }, [state.saved]);
 
-  const sentPaisa = tryParseTaka(sent);
-  const receivedPaisa = tryParseTaka(received);
-  const charge = sentPaisa !== null && receivedPaisa !== null ? sentPaisa - receivedPaisa : 0;
   const label = (a: Wallet) => `${METHOD_LABEL[a.method]} · ${a.name}`;
 
   if (accounts.length < 2)
@@ -259,45 +242,16 @@ function TransferForm({ accounts }: { accounts: Wallet[] }) {
           <FieldError errors={e?.toAccountId} />
         </div>
         <Field
-          name="fromAmount"
-          label="Amount sent (৳)"
+          name="amount"
+          label="Amount (৳)"
           inputMode="decimal"
           placeholder="0"
           className="font-bold tabular-nums"
           required
-          value={sent}
-          onChange={(ev) => {
-            setSent(ev.target.value);
-            if (!receivedTouched) setReceived(ev.target.value);
-          }}
           errors={e}
-        />
-        <Field
-          name="toAmount"
-          label="Amount received (৳)"
-          inputMode="decimal"
-          placeholder="Same as sent"
-          className="font-bold tabular-nums"
-          required
-          value={received}
-          onChange={(ev) => {
-            setReceived(ev.target.value);
-            setReceivedTouched(ev.target.value.trim() !== "");
-          }}
-          errors={e}
+          wrapperClassName="sm:col-span-2"
         />
       </div>
-
-      {charge > 0 && (
-        <div className="border-warn-line bg-warn-bg/60 flex flex-col gap-3 rounded-[10px] border p-3">
-          <p className="text-ink text-[13px]">
-            <b>{formatTaka(charge)}</b> did not arrive. It goes to <b>Waste</b>: the money is gone, but Rent, Meal and
-            Service do not pay it.
-          </p>
-          <Field name="chargeTitle" label="What was it" placeholder="e.g. bKash service charge" errors={e} />
-        </div>
-      )}
-      {charge < 0 && <p className="text-bad text-[12.5px] font-semibold">Received cannot be more than sent.</p>}
 
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Field name="entryDate" label="Date" type="date" defaultValue={dhakaDate()} max={dhakaDate()} errors={e} />
@@ -305,7 +259,7 @@ function TransferForm({ accounts }: { accounts: Wallet[] }) {
       </div>
 
       <FormMessage error={state.error} message={state.message} />
-      <Button type="submit" disabled={pending || charge < 0} className="w-fit">
+      <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "Saving…" : "Save transfer"}
       </Button>
     </form>

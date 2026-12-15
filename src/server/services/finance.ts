@@ -56,7 +56,7 @@ import {
   type Fund,
   type FundMovement,
 } from "@/server/domain/finance";
-import { DEFAULT_WASTE_TITLE, splitTransfer, walletSign } from "@/server/domain/transfer";
+import { walletSign } from "@/server/domain/transfer";
 import { AppError } from "@/server/errors";
 import { computeMealCounts } from "./meals";
 import { getEffectiveRates } from "./rates";
@@ -352,19 +352,13 @@ export async function createFinanceEntry(actor: SessionUser, input: FinanceEntry
 /**
  * Money moved from one cash box / bKash / bank to another (e.g. bKash cashed out and handed over as cash).
  * Saves a transfer_out and a transfer_in row with the amount that arrived; when less arrived, the difference
- * is a transfer_waste row on the first cash box (gone to Waste, no account pays it). All share transfer_id.
+ * used to be a transfer_waste row; since 15 Dec 2026 the whole amount always arrives (no Waste). Both share
+ * transfer_id.
  */
 export async function createTransfer(actor: SessionUser, input: TransferInput): Promise<SavedEntry> {
   assertRole(actor, "admin");
   const dateError = entryDateError(input.entryDate);
   if (dateError) throw new AppError("VALIDATION", dateError);
-  let split: ReturnType<typeof splitTransfer>;
-  try {
-    split = splitTransfer(input.fromAmount, input.toAmount);
-  } catch (e) {
-    throw new AppError("VALIDATION", (e as Error).message);
-  }
-
   const [existing] = await db()
     .select({ id: financeEntries.id, voucherNo: financeEntries.voucherNo })
     .from(financeEntries)
@@ -406,7 +400,7 @@ export async function createTransfer(actor: SessionUser, input: TransferInput): 
         accountId: from.id,
         voucherNo: outVoucher,
         title: `Transfer to ${to.name}`,
-        amountPaisa: split.movedPaisa,
+        amountPaisa: input.amount,
         requestId: input.requestId,
       })
       .returning({ id: financeEntries.id });
@@ -418,23 +412,8 @@ export async function createTransfer(actor: SessionUser, input: TransferInput): 
       accountId: to.id,
       voucherNo: inVoucher,
       title: `Transfer from ${from.name}`,
-      amountPaisa: split.movedPaisa,
+      amountPaisa: input.amount,
     });
-    let chargeVoucher: string | null = null;
-    const chargeTitle = input.chargeTitle ?? DEFAULT_WASTE_TITLE;
-    if (split.chargePaisa > 0) {
-      chargeVoucher = await nextVoucher(tx, actor.orgId);
-      await tx.insert(financeEntries).values({
-        ...common,
-        kind: "transfer_waste",
-        fund: null,
-        accountId: from.id,
-        voucherNo: chargeVoucher,
-        title: chargeTitle,
-        amountPaisa: split.chargePaisa,
-      });
-    }
-
     await writeAudit(tx, {
       orgId: actor.orgId,
       actorMembershipId: actor.membershipId,
@@ -445,11 +424,7 @@ export async function createTransfer(actor: SessionUser, input: TransferInput): 
         voucherNo: outVoucher,
         from: from.name,
         to: to.name,
-        sentPaisa: input.fromAmount,
-        receivedPaisa: input.toAmount,
-        chargePaisa: split.chargePaisa,
-        chargeTitle: split.chargePaisa > 0 ? chargeTitle : null,
-        chargeVoucher,
+        amountPaisa: input.amount,
         entryDate: input.entryDate,
         note: input.note,
       },
@@ -599,7 +574,7 @@ export type StatementLine = {
 
 export type StatementSegment = {
   /** "expense" = an expense category; the others are money that left the business in another way. */
-  kind: "expense" | "stakeholder" | "refund" | "waste";
+  kind: "expense" | "stakeholder" | "refund";
   name: string;
   hint: string | null;
   entries: StatementLine[];
@@ -676,11 +651,13 @@ export async function getExpenseStatement(actor: SessionUser, period: Period) {
       listFinanceEntries(actor, { period: p, kind: "expense" }),
       listFinanceEntries(actor, { period: p, kind: "stakeholder_withdraw" }),
       listFinanceEntries(actor, { period: p, kind: "stakeholder_deposit" }),
-      listFinanceEntries(actor, { period: p, kind: "transfer_waste" }),
       refundLines(actor.orgId, p),
     ]);
-  const [[expenses, took, putBack, waste, refundRows], [pExpenses, pTook, , pWaste, pRefunds], offered] =
-    await Promise.all([entriesOf(period), entriesOf(prevPeriod), listExpenseCategories(actor)]);
+  const [[expenses, took, putBack, refundRows], [pExpenses, pTook, , pRefunds], offered] = await Promise.all([
+    entriesOf(period),
+    entriesOf(prevPeriod),
+    listExpenseCategories(actor),
+  ]);
   const live = <T extends { voidedAt: unknown }>(rows: T[]) => rows.filter((e) => !e.voidedAt);
   const liveExpenses = live(expenses);
   const nameOf = (e: { category: string | null }) => e.category ?? NO_CATEGORY;
@@ -736,13 +713,6 @@ export async function getExpenseStatement(actor: SessionUser, period: Period) {
       live(pTook),
     ),
     segment("refund", "Given back to students", "Advance and extra money paid back to students", refundRows, pRefunds),
-    segment(
-      "waste",
-      "Lost in transfers",
-      "bKash / cash-out charges (Waste)",
-      live(waste).map((e) => lineOf(e)),
-      live(pWaste),
-    ),
   ].filter((s) => s.kind === "stakeholder" || s.totalPaisa || s.prevPaisa);
 
   const expenseTotalPaisa = sumLines(categories.map((c) => ({ amountPaisa: c.totalPaisa })));

@@ -29,8 +29,8 @@ const cash = {
     { id: "w1", name: "Cash in hand", method: "cash", closingPaisa: 60_000 },
     { id: "w2", name: "bKash", method: "bkash", closingPaisa: 0 },
   ],
-  waste: { closingPaisa: 500 },
-  stakeholders: { closingPaisa: 9_500 },
+  waste: { closingPaisa: 0 },
+  stakeholders: { closingPaisa: 10_000 },
 } as unknown as CashStatement;
 
 describe("actual income statement (all accounts)", () => {
@@ -47,7 +47,7 @@ describe("actual income statement (all accounts)", () => {
     expect(st.net).toBe(100_000);
     expect(st.totalShared).toBe(st.net);
     expect(st.shareRows[0].note).toBe("50%");
-    expect(st.keptIn.map((r) => r.label)).toEqual(["Cash in hand", "Waste", "With stakeholders"]);
+    expect(st.keptIn.map((r) => r.label)).toEqual(["Cash in hand", "With stakeholders"]);
     expect(st.accountPaisa).toBe(70_000);
     expect(st.totalKeptIn).toBe(70_000);
   });

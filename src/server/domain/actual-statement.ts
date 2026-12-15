@@ -35,16 +35,6 @@ export function actualStatement(cash: CashStatement, shares: StakeholderShare[] 
     ...cash.wallets
       .filter((w) => w.closingPaisa !== 0)
       .map((w) => ({ key: `w-${w.id}`, label: w.name, note: METHOD_LABEL[w.method], paisa: w.closingPaisa })),
-    ...(cash.waste.closingPaisa !== 0
-      ? [
-          {
-            key: "waste",
-            label: "Waste",
-            note: "lost in transfers, e.g. bKash charges",
-            paisa: cash.waste.closingPaisa,
-          },
-        ]
-      : []),
     ...(cash.stakeholders.closingPaisa !== 0
       ? [
           {

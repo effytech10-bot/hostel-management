@@ -114,9 +114,8 @@ export async function IncomeStatementView({
       <p className="text-muted-foreground mx-auto w-full max-w-[860px] text-[12px] leading-relaxed">
         Only money that really moved. Students&apos; payments count when they are paid, whatever bill they were for;
         advance and meal deposits are included because the money came in. Transfers between cash, bKash and bank are not
-        money in or out; what did not arrive goes to Waste, which no account pays. The net income is shared by the
-        stakeholders&apos; percentages (Settings → Stakeholders); money they take out is not an expense. Amounts in
-        brackets are negative.
+        money in or out. The net income is shared by the stakeholders&apos; percentages (Settings → Stakeholders); money
+        they take out is not an expense. Amounts in brackets are negative.
       </p>
     </div>
   );

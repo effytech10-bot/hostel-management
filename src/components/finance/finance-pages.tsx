@@ -193,11 +193,9 @@ async function Overview({
   const d = await getFinanceOverview(actor, period);
   const month = formatPeriod(period);
   const when = d.isCurrent ? "now" : `at the end of ${month}`;
-  const outside = d.totals.wastePaisa + d.totals.stakeholdersPaisa;
+  const outside = d.totals.stakeholdersPaisa;
   const match = d.totals.inHandPaisa + outside === d.totals.accountsPaisa;
-  const extras = [d.totals.wastePaisa ? "Waste" : null, d.totals.stakeholdersPaisa ? "money with stakeholders" : null]
-    .filter(Boolean)
-    .join(" + ");
+  const extras = d.totals.stakeholdersPaisa ? "money with stakeholders" : "";
   // The three accounts only exist inside a payment; here they are one hostel account.
   const acc = combineAccounts(d.accounts);
   const into = acc.studentInPaisa + acc.ownerInPaisa + Math.max(0, acc.movedPaisa);
@@ -422,18 +420,6 @@ async function Overview({
                   <TableCell className="text-right font-semibold tabular-nums">{tk(w.closingPaisa)}</TableCell>
                 </TableRow>
               ))}
-              {d.waste.closingPaisa !== 0 && (
-                <TableRow>
-                  <TableCell>
-                    <span className="font-medium">Waste</span>
-                    <span className="text-muted-foreground ml-1.5 text-xs">lost in transfers</span>
-                  </TableCell>
-                  <TableCell className="text-right tabular-nums">{tk(d.waste.openingPaisa)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{tk(d.waste.duringPaisa)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{tk(0)}</TableCell>
-                  <TableCell className="text-right font-semibold tabular-nums">{tk(d.waste.closingPaisa)}</TableCell>
-                </TableRow>
-              )}
               {d.stakeholders.closingPaisa !== 0 && (
                 <TableRow>
                   <TableCell>
@@ -457,18 +443,10 @@ async function Overview({
               <TableRow pin="bottom" className="bg-surface-2 font-bold">
                 <TableCell>Total</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {tk(
-                    d.wallets.reduce((s, w) => s + w.openingPaisa, 0) +
-                      d.waste.openingPaisa +
-                      d.stakeholders.openingPaisa,
-                  )}
+                  {tk(d.wallets.reduce((s, w) => s + w.openingPaisa, 0) + d.stakeholders.openingPaisa)}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {tk(
-                    d.wallets.reduce((s, w) => s + w.inPaisa, 0) +
-                      d.waste.duringPaisa +
-                      Math.max(0, d.stakeholders.duringPaisa),
-                  )}
+                  {tk(d.wallets.reduce((s, w) => s + w.inPaisa, 0) + Math.max(0, d.stakeholders.duringPaisa))}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
                   {tk(d.wallets.reduce((s, w) => s + w.outPaisa, 0) + Math.max(0, -d.stakeholders.duringPaisa))}
@@ -852,8 +830,8 @@ async function Cashbook({
           </TableBody>
         </Table>
         <p className="text-muted-foreground mt-3 text-[12px]">
-          Transfers between cash, bKash and bank show on both sides; what did not arrive goes to Waste. Money a
-          stakeholder takes or puts back changes the cash, not the hostel account.
+          Transfers between cash, bKash and bank show on both sides. Money a stakeholder takes or puts back changes the
+          cash, not the hostel account.
         </p>
       </CardContent>
     </Card>

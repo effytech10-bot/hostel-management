@@ -136,7 +136,7 @@ function SegmentCard({ s, lastMonth, extra }: { s: StatementSegment; lastMonth: 
 
 /**
  * Expenses → Expense statement: every taka that left the business in one month, segment by segment, like the
- * hostel's cost sheets: each expense category, then the stakeholders' money, refunds and Waste.
+ * hostel's cost sheets: each expense category, then the stakeholders' money and refunds.
  */
 export async function ExpenseStatementPage({
   actor,
@@ -231,9 +231,9 @@ export async function ExpenseStatementPage({
         />
         <KpiTile
           icon={Receipt}
-          label="Other money out"
+          label="Given back to students"
           value={formatTaka(st.others.filter((o) => o.kind !== "stakeholder").reduce((t, o) => t + o.totalPaisa, 0))}
-          note="Refunds to students + transfer charges"
+          note="Advance and extra money paid back"
         />
       </div>
 

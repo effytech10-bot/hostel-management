@@ -109,7 +109,7 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       cash-bKash-bank balances), Cash book (every transaction, filters: kept in / type; `getCashbookDetail`),
       Income statement (actual money in/out), Balance sheet (classic layout: assets = liabilities + owner's
       equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
-    - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: hostel account = cash + bKash + bank + Waste. Migrations 0013, 0014.
+    - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; the whole amount always arrives: **no Waste** (owner, 15 Dec 2026 — do not bring it back). The transfer form has one Amount; old demo `transfer_waste` rows were turned into full transfers (`demo-data.ts --phase nowaste`); the kind stays only in the DB enum and the internal waste sums are always 0. Check: hostel account = cash + bKash + bank + money with stakeholders. Migrations 0013, 0014.
     - Expenses & transfers is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
     - **Expense categories** (owner, 15 Dec 2026): the heads of the hostel's two cost sheets are the default
       categories (`domain/expense-categories.ts`: Electricity, Market Expense, Others Expense, Product Invest,
@@ -119,8 +119,7 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       (`expense_category.create|hide|show`).
     - **Expense statement** (`/admin/expenses/statement?month=`, button on the Expenses page): every taka that
       left the business in the month, segment by segment like the cost sheets (owner: "how much went out"):
-      each expense category → Total expenses, then Stakeholders took, Given back to students (refunds) and Lost
-      in transfers (Waste) → Total money out. Summary with share and last month, then each segment's lines;
+      each expense category → Total expenses, then Stakeholders took and Given back to students (refunds) → Total money out. Summary with share and last month, then each segment's lines;
       Print / PDF and Excel (`/api/finance/expense-statement`, `expense-statement-xlsx.ts`). Transfers between
       cash, bKash and bank are not money out; cancelled entries are not counted. Demo: `scripts/demo-data.ts --phase categories` moved the
       demo's old category names to these heads.
@@ -130,7 +129,7 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       `actualNetByMonth`) is split by the shares (`domain/stakeholders.ts` `splitByShares`, last one takes the
       rounding). Money a stakeholder takes / puts back is a `stakeholder_withdraw` / `stakeholder_deposit` row
       (fund NULL, `stakeholder_id`), like a transfer between a cash box and the stakeholder: the three accounts do
-      not change, the cash book shows it. Checks now: 3 accounts = cash + bKash + bank + Waste + money with
+      not change, the cash book shows it. Checks now: 3 accounts = cash + bKash + bank + money with
       stakeholders; the balance sheet lowers equity by the stakeholders' drawings. Page `/admin/stakeholders`
       (`components/stakeholders/`, `services/stakeholders.ts`). The old "Owner took / put money" options are gone
       from the form (validation only accepts `expense`); old owner rows still count. The demo's owner rows were
@@ -225,7 +224,7 @@ and the "service charge this month" switch. Do not re-add them.
   The demo org was rebuilt on 14 Dec 2026 with realistic data for Aug - Dec 2026 by `scripts/demo-data.ts`
   (2 buildings "178" and "187/3", 28 seats, 30 students of whom 2 left, monthly tokens, payments by cash /
   bKash / bank with good, late, partial, overpaying and chronic payers, one voided payment, meal offs, a Puja
-  holiday, rate change in November, expenses, owner money, transfers with bKash charges to Waste). The script
+  holiday, rate change in November, expenses, owner money, transfers between cash, bKash and bank). The script
   runs the app's own services under a simulated clock, in date windows (each window must stay under ~170 s):
   `npx tsx --require <server-only shim> scripts/demo-data.ts --phase wipe --yes | setup | run --from --to | summary`.
   It only touches the org with slug `rangdhanu-demo`.

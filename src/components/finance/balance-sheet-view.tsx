@@ -69,12 +69,6 @@ export async function BalanceSheetView({ actor, period }: { actor: SessionUser; 
       { key: "owner-in", label: "Owner's capital put in", paisa: bs.ownerInPaisa },
       { key: "owner-out", label: "Less: owner's drawings (took out)", paisa: -bs.ownerOutPaisa },
       {
-        key: "waste",
-        label: "Less: money lost in transfers (Waste)",
-        note: "e.g. bKash cash-out charges",
-        paisa: -bs.wastePaisa,
-      },
-      {
         key: "stakeholders",
         label: "Less: stakeholders' drawings",
         note: "taken out minus put back",
