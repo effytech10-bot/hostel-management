@@ -106,6 +106,25 @@ describe("audit sentences", () => {
     expect(v.facts[1].value).toContain("অটো");
   });
 
+  it("leave token", () => {
+    const v = describeAudit(
+      row("token.leave", "student", S1, null, {
+        code: "2612-178101A-001L",
+        period: "2026-12",
+        fullName: "Abir",
+        lastDay: "2026-12-15",
+        totalPaisa: -1110900,
+        backfilled: true,
+      }),
+      L,
+    );
+    expect(sentenceText(v.sentence)).toContain("শেষ টোকেন (Leave token) বানানো হয়েছে");
+    expect(sentenceText(v.sentence)).toContain("পরে বানানো");
+    expect(v.facts.map((f) => f.value)).toContain("হোস্টেল ফেরত দেবে ৳11,109");
+    expect(v.facts.map((f) => f.value)).toContain("15 ডিসেম্বর 2026");
+    expect(categoryOf("token.leave")).toBe("token");
+  });
+
   it("meal day lists who is off", () => {
     const v = describeAudit(
       row("meal.save_day", "building", B1, null, {

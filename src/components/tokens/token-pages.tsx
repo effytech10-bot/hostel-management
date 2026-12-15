@@ -24,6 +24,7 @@ import {
   listBillingPeriods,
   listTokens,
 } from "@/server/services/tokens";
+import { RefundForm } from "@/components/students/leave-forms";
 import { TokenCard } from "./token-card";
 import { MonthEndButton } from "./month-end-button";
 import { TokenPaymentForm } from "./token-payment-form";
@@ -203,7 +204,7 @@ export async function TokensPage({
   const total = rows.reduce((s, r) => s + r.totalPaisa, 0);
   const paid = rows.reduce((s, r) => s + r.paidHerePaisa, 0);
   const remaining = rows.filter((r) => r.state !== "carried").reduce((s, r) => s + r.remainingPaisa, 0);
-  const counts = { paid: 0, partial: 0, unpaid: 0, carried: 0 };
+  const counts = { paid: 0, partial: 0, unpaid: 0, carried: 0, give_back: 0 };
   for (const r of rows) counts[r.state]++;
   const studentsPath = basePath.replace("/tokens", "/students");
   const printHref = `/print/tokens?${new URLSearchParams({ month: period, ...(buildingId ? { building: buildingId } : {}) })}`;
@@ -390,7 +391,9 @@ export async function TokenDetailPage({
   const printable = await getPrintableTokens(actor, { tokenId: token.id });
   const isStaff = actor.role === "admin" || actor.role === "cashier";
   const studentsPath = basePath.replace("/tokens", "/students");
-  const extraPaisa = view.isLatest ? Math.max(0, view.paidHerePaisa - token.totalPaisa) : 0;
+  const isLeave = token.kind === "leave";
+  const extraPaisa = view.isLatest && !isLeave ? Math.max(0, view.paidHerePaisa - token.totalPaisa) : 0;
+  const when = isLeave && student.leftDate ? `Left on ${student.leftDate}` : formatPeriod(token.period);
 
   return (
     <>
@@ -404,7 +407,7 @@ export async function TokenDetailPage({
       </p>
       <PageHeader
         title={token.code ?? "Token"}
-        description={`${formatPeriod(token.period)} · ${student.name} · ID ${student.code}${view.buildingCode ? ` · ${view.buildingCode}` : ""}${token.seatText ? ` · ${token.seatText.replace(/^.*? · /, "")}` : ""}`}
+        description={`${when} · ${student.name} · ID ${student.code}${view.buildingCode ? ` · ${view.buildingCode}` : ""}${token.seatText ? ` · ${token.seatText.replace(/^.*? · /, "")}` : ""}`}
       >
         <Button asChild variant="outline">
           <Link href={`/print/tokens?token=${token.id}`} target="_blank">
@@ -422,6 +425,7 @@ export async function TokenDetailPage({
         <TokenStateBadge state={view.state} />
         {token.early && <Badge variant="info">Made early</Badge>}
         {token.kind === "admission" && <Badge variant="info">Admission token</Badge>}
+        {isLeave && <Badge variant="info">Leave token (final settlement)</Badge>}
       </div>
 
       {!view.isLatest && view.latestCode && (
@@ -504,7 +508,33 @@ export async function TokenDetailPage({
           </Card>
         </div>
 
-        {isStaff && view.isLatest && (
+        {isStaff && isLeave && view.giveBackPaisa > 0 && (
+          <Card className="h-fit lg:col-span-2">
+            <CardHeader>
+              <div>
+                <CardTitle>Give money back</CardTitle>
+                <CardDescription>
+                  The hostel still owes {student.name} {formatTaka(view.giveBackPaisa)}. Record it when it is paid.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {actor.role !== "admin" ? (
+                <p className="text-sm">Only the admin records money given back.</p>
+              ) : view.accounts.length === 0 ? (
+                <p className="text-sm">Add a payment account first (Settings → Payment accounts).</p>
+              ) : (
+                <RefundForm
+                  studentId={student.id}
+                  maxPaisa={view.giveBackPaisa}
+                  accounts={view.accounts.map((a) => ({ id: a.id, name: a.name }))}
+                />
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {isStaff && view.isLatest && (!isLeave || view.remainingPaisa > 0) && (
           <Card className="h-fit lg:col-span-2">
             <CardHeader>
               <div>

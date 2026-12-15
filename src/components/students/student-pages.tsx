@@ -488,7 +488,7 @@ export async function StudentDetailPage({
           <Card>
             <CardHeader>
               <CardTitle>Bills (tokens)</CardTitle>
-              <CardDescription>Every monthly token and admission bill.</CardDescription>
+              <CardDescription>Every monthly token, the admission bill and the leave token.</CardDescription>
             </CardHeader>
             <CardContent>
               <TokenHistory tokens={studentTokens} tokensPath={tokensPath} />

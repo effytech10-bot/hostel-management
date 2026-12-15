@@ -26,11 +26,13 @@ export function StudentStrip({ me }: { me: MyStudent }) {
       {me.photoUrl ? (
         // Signed, short-lived URL from private storage: next/image would cache it, so a plain img is used.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={me.photoUrl} alt="" className="relative size-14 shrink-0 rounded-full object-cover ring-2 ring-[#b08d57]/80" />
+        <img
+          src={me.photoUrl}
+          alt=""
+          className="relative size-14 shrink-0 rounded-full object-cover ring-2 ring-[#b08d57]/80"
+        />
       ) : (
-        <div
-          className="relative grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#d2b382] via-[#b08d57] to-[#85663a] text-[22px] font-extrabold text-[#101418] ring-2 ring-white/15 select-none"
-        >
+        <div className="relative grid size-14 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#d2b382] via-[#b08d57] to-[#85663a] text-[22px] font-extrabold text-[#101418] ring-2 ring-white/15 select-none">
           {me.fullName[0]?.toUpperCase() ?? "S"}
         </div>
       )}
@@ -55,25 +57,25 @@ export function StudentStrip({ me }: { me: MyStudent }) {
 export function DueNow({ totalPaisa }: { totalPaisa: number }) {
   if (totalPaisa > 0) {
     return (
-      <div className="border-bad-line relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#fbeeec] to-[#f7dcd7] p-5 text-[#7f1d1d] shadow-card">
-        <p className="text-[13px] font-medium leading-none mb-1.5">You need to pay</p>
-        <p className="text-[32px] font-bold tabular-nums leading-none tracking-tight">{formatTaka(totalPaisa)}</p>
+      <div className="border-bad-line shadow-card relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#fbeeec] to-[#f7dcd7] p-5 text-[#7f1d1d]">
+        <p className="mb-1.5 text-[13px] leading-none font-medium">You need to pay</p>
+        <p className="text-[32px] leading-none font-bold tracking-tight tabular-nums">{formatTaka(totalPaisa)}</p>
       </div>
     );
   }
   if (totalPaisa < 0) {
     return (
-      <div className="border-ok-line relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#edf6ee] to-[#d9eedc] p-5 text-[#14532d] shadow-card">
-        <p className="text-[13px] font-medium leading-none mb-1.5">Nothing to pay. You have extra (credit)</p>
-        <p className="text-[32px] font-bold tabular-nums leading-none tracking-tight">{formatTaka(-totalPaisa)}</p>
+      <div className="border-ok-line shadow-card relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#edf6ee] to-[#d9eedc] p-5 text-[#14532d]">
+        <p className="mb-1.5 text-[13px] leading-none font-medium">Nothing to pay. You have extra (credit)</p>
+        <p className="text-[32px] leading-none font-bold tracking-tight tabular-nums">{formatTaka(-totalPaisa)}</p>
         <p className="mt-1.5 text-[11.5px] opacity-85">This will be used for your next bill.</p>
       </div>
     );
   }
   return (
-    <div className="border-ok-line relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#edf6ee] to-[#d9eedc] p-5 text-[#14532d] shadow-card">
-      <p className="text-[13px] font-medium leading-none mb-1.5">Nothing to pay</p>
-      <p className="text-[32px] font-bold leading-none tracking-tight">All paid ✓</p>
+    <div className="border-ok-line shadow-card relative overflow-hidden rounded-[20px] border bg-gradient-to-br from-[#edf6ee] to-[#d9eedc] p-5 text-[#14532d]">
+      <p className="mb-1.5 text-[13px] leading-none font-medium">Nothing to pay</p>
+      <p className="text-[32px] leading-none font-bold tracking-tight">All paid ✓</p>
     </div>
   );
 }
@@ -95,15 +97,15 @@ export function TokenView({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="font-mono text-[14px] font-bold text-ink">{token.code}</p>
+        <p className="text-ink font-mono text-[14px] font-bold">{token.code}</p>
         <TokenStateBadge state={state} />
       </div>
-      <div className="w-full overflow-hidden rounded-[8px] border border-line bg-surface p-2 shadow-xs">
+      <div className="border-line bg-surface w-full overflow-hidden rounded-[8px] border p-2 shadow-xs">
         <TokenCard token={token} orgName={orgName} accounts={accounts} />
       </div>
-      {state !== "paid" && (
-        <p className="text-[13px] text-ink-2">
-          Left to pay: <span className="font-bold tabular-nums text-bad">{formatTaka(remainingPaisa)}</span>
+      {remainingPaisa > 0 && (
+        <p className="text-ink-2 text-[13px]">
+          Left to pay: <span className="text-bad font-bold tabular-nums">{formatTaka(remainingPaisa)}</span>
         </p>
       )}
       <div className="flex flex-wrap gap-2 text-[13px]">
@@ -136,21 +138,21 @@ export function HowToPay({
       {accounts.length > 0 && (
         <ul className="flex flex-col gap-2">
           {accounts.map((a) => (
-            <li key={a.id} className="rounded-[8px] border border-line bg-surface p-[8px_10px]">
-              <p className="text-[13px] font-bold text-ink">
-                {a.name} <span className="text-muted font-normal text-[11.5px]">· {METHOD_LABEL[a.method]}</span>
+            <li key={a.id} className="border-line bg-surface rounded-[8px] border p-[8px_10px]">
+              <p className="text-ink text-[13px] font-bold">
+                {a.name} <span className="text-muted text-[11.5px] font-normal">· {METHOD_LABEL[a.method]}</span>
               </p>
               {a.details && (
-                <p className="font-mono text-[15px] font-semibold text-ink break-all select-all mt-0.5">{a.details}</p>
+                <p className="text-ink mt-0.5 font-mono text-[15px] font-semibold break-all select-all">{a.details}</p>
               )}
             </li>
           ))}
         </ul>
       )}
-      <p className="text-[12.5px] text-ink-2 leading-relaxed">
+      <p className="text-ink-2 text-[12.5px] leading-relaxed">
         {accounts.length > 0 ? "Or pay cash at the hostel office. " : "Pay at the hostel office. "}
         When you send money, write your token ID{" "}
-        <span className="font-mono font-bold text-ink">{tokenCode ?? studentCode}</span> in the reference.
+        <span className="text-ink font-mono font-bold">{tokenCode ?? studentCode}</span> in the reference.
       </p>
       <p className="text-muted text-[11.5px] leading-relaxed">
         The office checks and records your payment. Then a receipt appears in your account here.

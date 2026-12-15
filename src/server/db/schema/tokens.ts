@@ -79,11 +79,12 @@ export const mealSettlements = pgTable(
   ],
 ).enableRLS();
 
-export const tokenKinds = ["monthly", "admission"] as const;
+/** leave = the last token, made when the student leaves: its total is the final settlement. */
+export const tokenKinds = ["monthly", "admission", "leave"] as const;
 export const tokenKind = pgEnum("token_kind", tokenKinds);
 
 /**
- * A token = the month's bill AND where its payments are recorded. One per student per month.
+ * A token = the month's bill AND where its payments are recorded. One per student per month, plus the leave token.
  * A snapshot of what was asked; the ledger stays the source of truth for what is still due.
  * kind "admission" = the first token, made at admission for the month after (with the rest of the
  * admission month, advance and service charge as dues). early = made by the admin before the 1st.
@@ -116,7 +117,14 @@ export const tokens = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("tokens_student_period_uq").on(t.studentId, t.period),
+    // One monthly / admission token per month; the leave token may share the month of the last day.
+    // (Written with the two older kinds: Postgres cannot use a just-added enum value or a cast in the same step.)
+    uniqueIndex("tokens_student_period_uq")
+      .on(t.studentId, t.period)
+      .where(sql`${t.kind} in ('monthly', 'admission')`),
+    uniqueIndex("tokens_student_leave_uq")
+      .on(t.studentId, t.period)
+      .where(sql`${t.kind} not in ('monthly', 'admission')`),
     uniqueIndex("tokens_org_code_uq").on(t.orgId, t.code),
     index("tokens_org_period_idx").on(t.orgId, t.period),
     index("tokens_building_period_idx").on(t.buildingId, t.period),

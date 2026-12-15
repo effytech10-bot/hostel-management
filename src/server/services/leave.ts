@@ -1,12 +1,21 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { dhakaDate, formatPeriod, periodOf, type DateString } from "@/lib/dates";
 import type { Paisa } from "@/lib/money";
 import type { LeaveInput, RefundInput } from "@/lib/validation/leave";
 import { writeAudit } from "@/server/audit";
 import { assertRole, type SessionUser } from "@/server/auth/session";
 import { db, type DbOrTx, type Transaction } from "@/server/db/client";
-import { mealSettlements, paymentAccounts, refunds, seatAssignments, students } from "@/server/db/schema";
+import {
+  auditLogs,
+  ledgerEntries,
+  mealSettlements,
+  paymentAccounts,
+  refunds,
+  seatAssignments,
+  students,
+  tokens,
+} from "@/server/db/schema";
 import { balancesByHead, LEDGER_HEADS, netCredits, type LedgerHead, type MidMonthRule } from "@/server/domain/billing";
 import { shiftDate } from "@/server/domain/meals";
 import { dayRange } from "@/server/domain/tokens";
@@ -15,7 +24,14 @@ import { AppError } from "@/server/errors";
 import { postLedger, studentLedger, type NewLedgerEntry } from "./ledger";
 import { assertPeriodOpen } from "./periods";
 import { getEffectiveRates } from "./rates";
-import { latestTokens, mealChargesOf, mealCostsFor } from "./token-engine";
+import {
+  createLeaveToken,
+  latestTokens,
+  mealChargesOf,
+  mealCostsFor,
+  seatInfoOfAssignment,
+  type LeaveToken,
+} from "./token-engine";
 
 export type LeaveStatement = {
   studentId: string;
@@ -41,10 +57,14 @@ export type LeaveStatement = {
   balanceBeforePaisa: Paisa;
   /** + the student still has to pay, − the hostel has to give money back. */
   finalBalancePaisa: Paisa;
+  /** The leave token (the last token) made with the leave. */
+  tokenCode?: string;
 };
 
 type Plan = {
   statement: LeaveStatement;
+  /** What the student owed (+) or had paid ahead (−) on each head just before leaving. */
+  before: Partial<Record<LedgerHead, Paisa>>;
   entries: NewLedgerEntry[];
   settlementRow: typeof mealSettlements.$inferInsert | null;
   assignmentId: string;
@@ -221,6 +241,7 @@ async function planLeave(tx: DbOrTx, actor: SessionUser, input: LeaveInput, lock
 
   return {
     assignmentId: current.id,
+    before,
     settlementRow,
     entries,
     statement: {
@@ -252,8 +273,21 @@ export async function confirmLeave(actor: SessionUser, input: LeaveInput): Promi
     const plan = await planLeave(tx, actor, input, true);
     const { statement } = plan;
 
+    // The last token: the leave statement on paper. Its total is the final settlement.
+    const token = await writeLeaveToken(tx, actor, {
+      assignmentId: plan.assignmentId,
+      statement,
+      before: plan.before,
+      mealFrom: plan.settlementRow?.fromDate ?? null,
+      backfilled: false,
+    });
+    statement.tokenCode = token.code;
+
     if (plan.settlementRow) {
-      const [row] = await tx.insert(mealSettlements).values(plan.settlementRow).returning({ id: mealSettlements.id });
+      const [row] = await tx
+        .insert(mealSettlements)
+        .values({ ...plan.settlementRow, tokenId: token.tokenId })
+        .returning({ id: mealSettlements.id });
       for (const e of plan.entries) if (e.sourceType === "meal_settlement") e.sourceId = row.id;
     }
     await postLedger(tx, plan.entries);
@@ -285,6 +319,143 @@ export async function confirmLeave(actor: SessionUser, input: LeaveInput): Promi
       });
     }
     return statement;
+  });
+}
+
+async function writeLeaveToken(
+  tx: Transaction,
+  actor: SessionUser,
+  input: {
+    assignmentId: string;
+    statement: LeaveStatement;
+    before: Partial<Record<LedgerHead, Paisa>>;
+    mealFrom: DateString | null;
+    backfilled: boolean;
+  },
+): Promise<LeaveToken> {
+  const { statement } = input;
+  const student = await seatInfoOfAssignment(tx, actor.orgId, input.assignmentId);
+  if (!student) throw new AppError("VALIDATION", "The student's seat was not found.");
+  const token = await createLeaveToken(tx, actor.orgId, {
+    student,
+    period: statement.period,
+    statement: {
+      lastDay: statement.lastDay,
+      before: input.before,
+      meal: statement.meal,
+      unusedDays: statement.unusedDays,
+      rentBackPaisa: statement.rentBackPaisa,
+      baburchiBackPaisa: statement.baburchiBackPaisa,
+      advanceChargedPaisa: statement.advanceChargedPaisa,
+    },
+    mealFrom: input.mealFrom,
+    actorMembershipId: actor.membershipId,
+  });
+  if (token.totalPaisa !== statement.finalBalancePaisa) {
+    throw new AppError("CONFLICT", "The leave token does not match the leave statement. Nothing was saved.");
+  }
+  await writeAudit(tx, {
+    orgId: actor.orgId,
+    actorMembershipId: actor.membershipId,
+    action: "token.leave",
+    entityType: "student",
+    entityId: statement.studentId,
+    after: {
+      code: token.code,
+      period: token.period,
+      fullName: statement.fullName,
+      lastDay: statement.lastDay,
+      totalPaisa: token.totalPaisa,
+      ...(input.backfilled ? { backfilled: true } : {}),
+    },
+  });
+  return token;
+}
+
+/**
+ * For a student who left before leave tokens existed: make the leave token from the saved leave statement.
+ * "Before leaving" = the ledger as it was just before the leave was recorded. Returns null if there is one already.
+ */
+export async function createMissingLeaveToken(actor: SessionUser, studentId: string): Promise<LeaveToken | null> {
+  assertRole(actor, "admin");
+  return db().transaction(async (tx) => {
+    const [student] = await tx
+      .select()
+      .from(students)
+      .where(and(eq(students.id, studentId), eq(students.orgId, actor.orgId)))
+      .limit(1)
+      .for("update");
+    if (!student) throw new AppError("NOT_FOUND", "Student not found.");
+    if (student.status !== "left") throw new AppError("VALIDATION", "This student has not left.");
+    const [existing] = await tx
+      .select({ id: tokens.id })
+      .from(tokens)
+      .where(and(eq(tokens.studentId, studentId), eq(tokens.kind, "leave")))
+      .limit(1);
+    if (existing) return null;
+
+    const [audit] = await tx
+      .select({ after: auditLogs.after, createdAt: auditLogs.createdAt })
+      .from(auditLogs)
+      .where(
+        and(eq(auditLogs.orgId, actor.orgId), eq(auditLogs.action, "student.leave"), eq(auditLogs.entityId, studentId)),
+      )
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(1);
+    if (!audit?.after) throw new AppError("VALIDATION", "The leave statement of this student was not found.");
+    const statement = audit.after as LeaveStatement;
+
+    const [seat] = await tx
+      .select({ id: seatAssignments.id })
+      .from(seatAssignments)
+      .where(eq(seatAssignments.studentId, studentId))
+      .orderBy(desc(seatAssignments.startDate))
+      .limit(1);
+    if (!seat) throw new AppError("VALIDATION", "This student never had a seat.");
+
+    // The leave's own entries were written in the same transaction as its audit (same created_at).
+    const earlier = await tx
+      .select()
+      .from(ledgerEntries)
+      .where(
+        and(
+          eq(ledgerEntries.orgId, actor.orgId),
+          eq(ledgerEntries.studentId, studentId),
+          lt(ledgerEntries.createdAt, audit.createdAt),
+        ),
+      );
+    const before = balancesByHead(earlier);
+    const beforeTotal = Object.values(before).reduce((s, v) => s + (v ?? 0), 0);
+    if (beforeTotal !== statement.balanceBeforePaisa) {
+      throw new AppError("CONFLICT", "The ledger before the leave does not match the leave statement.");
+    }
+
+    const [settlement] = await tx
+      .select({ id: mealSettlements.id, fromDate: mealSettlements.fromDate })
+      .from(mealSettlements)
+      .where(
+        and(
+          eq(mealSettlements.studentId, studentId),
+          isNull(mealSettlements.tokenId),
+          eq(mealSettlements.period, statement.period),
+        ),
+      )
+      .orderBy(desc(mealSettlements.createdAt))
+      .limit(1);
+
+    const token = await writeLeaveToken(tx, actor, {
+      assignmentId: seat.id,
+      statement,
+      before,
+      mealFrom: settlement?.fromDate ?? null,
+      backfilled: true,
+    });
+    if (settlement && statement.meal) {
+      await tx.update(mealSettlements).set({ tokenId: token.tokenId }).where(eq(mealSettlements.id, settlement.id));
+    }
+    // Dated at the leave, so money given back since then shows on it.
+    await tx.update(tokens).set({ createdAt: audit.createdAt }).where(eq(tokens.id, token.tokenId));
+    return token;
   });
 }
 

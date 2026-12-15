@@ -557,6 +557,33 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
       };
     }
 
+    case "token.leave": {
+      const total = Number(a.totalPaisa) || 0;
+      return {
+        ...base,
+        icon: "token",
+        tone: "info",
+        sentence: [
+          studentPart(row.entityId, L, a.fullName),
+          "-এর শেষ টোকেন (Leave token) বানানো হয়েছে",
+          a.backfilled ? " — আগে ছেড়ে যাওয়া ছাত্রের জন্য পরে বানানো" : "",
+        ],
+        facts: compact([
+          tokenFact(a.code, L),
+          a.lastDay && { label: "শেষ দিন", value: bnDate(a.lastDay) },
+          {
+            label: "টোকেনের মোট",
+            value:
+              total > 0
+                ? `ছাত্র দেবে ${taka(total)}`
+                : total < 0
+                  ? `হোস্টেল ফেরত দেবে ${taka(-total)}`
+                  : "কিছু দেওয়া-নেওয়া নেই",
+          },
+        ]),
+      };
+    }
+
     // ---- students ----------------------------------------------------------
     case "student.admit":
     case "student.import":

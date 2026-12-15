@@ -39,23 +39,35 @@ export function LatestTokenCard({
               <span className="font-mono text-lg font-semibold">{latest.code}</span>
               <TokenStateBadge state={latest.state} />
               {latest.early && <Badge variant="info">Early</Badge>}
+              {latest.kind === "leave" && <Badge variant="info">Leave token</Badge>}
             </div>
             <dl className="grid grid-cols-3 gap-2 text-sm">
               <div>
-                <dt className="text-muted-foreground text-xs">Month</dt>
+                <dt className="text-muted-foreground text-xs">
+                  {latest.kind === "leave" ? "Final settlement" : "Month"}
+                </dt>
                 <dd>{formatPeriod(latest.period)}</dd>
               </div>
               <div>
                 <dt className="text-muted-foreground text-xs">Total</dt>
                 <dd className="tabular-nums">{formatTaka(latest.totalPaisa)}</dd>
               </div>
-              <div>
-                <dt className="text-muted-foreground text-xs">Left to pay</dt>
-                <dd className="font-semibold tabular-nums">{formatTaka(latest.remainingPaisa)}</dd>
-              </div>
+              {latest.giveBackPaisa > 0 ? (
+                <div>
+                  <dt className="text-muted-foreground text-xs">To give back</dt>
+                  <dd className="font-semibold tabular-nums">{formatTaka(latest.giveBackPaisa)}</dd>
+                </div>
+              ) : (
+                <div>
+                  <dt className="text-muted-foreground text-xs">Left to pay</dt>
+                  <dd className="font-semibold tabular-nums">{formatTaka(latest.remainingPaisa)}</dd>
+                </div>
+              )}
             </dl>
             <Button asChild className="w-fit">
-              <Link href={`${tokensPath}/${latest.code}`}>{canPay ? "Open token & take payment" : "Open token"}</Link>
+              <Link href={`${tokensPath}/${latest.code}`}>
+                {canPay && latest.remainingPaisa > 0 ? "Open token & take payment" : "Open token"}
+              </Link>
             </Button>
           </>
         )}
@@ -68,7 +80,7 @@ export function LatestTokenCard({
 export function TokenHistory({ tokens, tokensPath }: { tokens: StudentTokens; tokensPath: string }) {
   if (tokens.length === 0) return <p className="text-muted text-[13px]">No tokens yet.</p>;
   return (
-    <ul className="divide-y divide-line-2 rounded-[9px] border border-line bg-surface overflow-hidden">
+    <ul className="divide-line-2 border-line bg-surface divide-y overflow-hidden rounded-[9px] border">
       {tokens.map((t) => (
         <li key={t.id}>
           <Link
@@ -76,29 +88,34 @@ export function TokenHistory({ tokens, tokensPath }: { tokens: StudentTokens; to
             className="hover:bg-surface-2 flex flex-col gap-1.5 px-3.5 py-2.5 transition-colors"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="font-semibold text-ink text-[14px] truncate">{formatPeriod(t.period)}</span>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="text-ink truncate text-[14px] font-semibold">{formatPeriod(t.period)}</span>
                 {t.early && (
-                  <Badge variant="info" className="text-[10px] py-0 px-1.5 shrink-0">
+                  <Badge variant="info" className="shrink-0 px-1.5 py-0 text-[10px]">
                     Early
                   </Badge>
                 )}
                 {t.kind === "admission" && (
-                  <Badge variant="info" className="text-[10px] py-0 px-1.5 shrink-0">
+                  <Badge variant="info" className="shrink-0 px-1.5 py-0 text-[10px]">
                     Admission
                   </Badge>
                 )}
+                {t.kind === "leave" && (
+                  <Badge variant="info" className="shrink-0 px-1.5 py-0 text-[10px]">
+                    Leave
+                  </Badge>
+                )}
               </div>
-              <span className="tabular-nums font-bold text-ink text-[15px] shrink-0">{formatTaka(t.totalPaisa)}</span>
+              <span className="text-ink shrink-0 text-[15px] font-bold tabular-nums">{formatTaka(t.totalPaisa)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 text-[12px]">
-              <span className="font-mono text-muted text-[11.5px] truncate">{t.code ?? "—"}</span>
-              <div className="flex items-center gap-2 shrink-0">
+              <span className="text-muted truncate font-mono text-[11.5px]">{t.code ?? "—"}</span>
+              <div className="flex shrink-0 items-center gap-2">
                 {t.paidHerePaisa > 0 && (
-                  <span className="text-muted tabular-nums text-[11.5px]">paid {formatTaka(t.paidHerePaisa)}</span>
+                  <span className="text-muted text-[11.5px] tabular-nums">paid {formatTaka(t.paidHerePaisa)}</span>
                 )}
                 <TokenStateBadge state={t.state} />
-                <ChevronRight className="size-3.5 text-faint" />
+                <ChevronRight className="text-faint size-3.5" />
               </div>
             </div>
           </Link>

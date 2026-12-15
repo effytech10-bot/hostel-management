@@ -199,6 +199,19 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     HSC batch replaces it (also in the balance report filter and its CSV). The table, column and old values are
     kept in the database, unused; do not bring the field back.
     Demo values come from `scripts/demo-data.ts --phase details`.
+20. **Leave token = the last token** (15 Dec 2026, migration 0017): confirming a leave also makes a token of
+    kind `leave` (code = the usual token ID + "L", e.g. 2612-178101A-001L) in the same transaction
+    (`createLeaveToken` in token-engine, `leaveTokenLines` in domain/tokens). Its lines are a snapshot, nothing is
+    posted again: "Meals (leaving)", "Rent back", "Baburchi back", "Advance back", then what was owed / paid ahead
+    before leaving. Its total = the leave statement's final balance (checked; the leave fails if not). Its state
+    comes from the student's whole balance now: `give_back` ("To give back") while the hostel owes money, paid
+    when settled, unpaid/partial if the student owes (then payments are taken on it as usual). The paper card
+    has its own layout (`LeaveTokenCard`: To Give Back / To Be Paid, payments and refunds). The token page shows
+    "Give money back" (admin refund form) instead of Take payment when money is owed to the student. Leave tokens
+    are not in the month's token list, month printing, dashboard or month report (they are on the student page).
+    One monthly/admission token per student per month is still unique; the leave token has its own unique index.
+    Students who left before this got one from `scripts/leave-tokens.ts --org <slug> --apply`
+    (`createMissingLeaveToken`, audit `token.leave` with `backfilled`); demo: 3, real hostel: none had left.
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.

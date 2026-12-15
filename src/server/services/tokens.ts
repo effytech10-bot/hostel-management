@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import type { Period } from "@/lib/dates";
 import type { Paisa } from "@/lib/money";
 import { normalizeBdPhone } from "@/lib/phone";
@@ -13,13 +13,14 @@ import {
   memberships,
   paymentAccounts,
   payments,
+  refunds,
   students,
   tokenLines,
   tokens,
 } from "@/server/db/schema";
 import { openDues, tokenPaymentStatus, type LedgerLine, type TokenStatus } from "@/server/domain/billing";
 import { fundDues } from "@/server/domain/finance";
-import { normalizeTokenQuery, tokenState, type TokenState } from "@/server/domain/tokens";
+import { leaveTokenState, normalizeTokenQuery, tokenState, type TokenState } from "@/server/domain/tokens";
 import { AppError } from "@/server/errors";
 import { accessibleBuildingIds } from "./buildings";
 import { getPaymentOrder } from "./org-settings";
@@ -54,16 +55,16 @@ async function linesByStudent(orgId: string, studentIds: string[]): Promise<Map<
   return map;
 }
 
-/** Newest token month per student. */
-async function latestPeriods(studentIds: string[]): Promise<Map<string, string>> {
+/** Newest token per student (the leave token is the last one). */
+async function latestTokenIds(studentIds: string[]): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   if (studentIds.length === 0) return map;
   const rows = await db()
-    .select({ studentId: tokens.studentId, period: sql<string>`max(${tokens.period})` })
+    .select({ studentId: tokens.studentId, id: tokens.id })
     .from(tokens)
     .where(inArray(tokens.studentId, studentIds))
-    .groupBy(tokens.studentId);
-  for (const r of rows) map.set(r.studentId, r.period);
+    .orderBy(desc(tokens.period), desc(tokens.createdAt));
+  for (const r of rows) if (!map.has(r.studentId)) map.set(r.studentId, r.id);
   return map;
 }
 
@@ -85,14 +86,26 @@ async function paidOnTokens(tokenIds: string[]): Promise<Map<string, Paisa>> {
 
 function stateOf(
   lines: LedgerLine[],
-  token: { period: string; totalPaisa: number },
+  token: { period: string; totalPaisa: number; kind: string },
   isLatest: boolean,
   paidHere: Paisa,
 ) {
+  if (token.kind === "leave") {
+    // The final settlement: the student's whole balance now (refunds and later payments included).
+    const balance = lines.reduce((s, l) => s + l.debitPaisa - l.creditPaisa, 0);
+    const state = leaveTokenState({ balancePaisa: balance, paidPaisa: paidHere });
+    return {
+      status: (state === "give_back" ? "paid" : state) as TokenStatus,
+      remainingPaisa: Math.max(0, balance),
+      giveBackPaisa: Math.max(0, -balance),
+      state,
+    };
+  }
   const s = tokenPaymentStatus(lines, token.period, token.totalPaisa);
   return {
     status: s.status,
     remainingPaisa: s.remainingPaisa,
+    giveBackPaisa: 0,
     state: tokenState({ isLatest, remainingPaisa: s.remainingPaisa, paidPaisa: paidHere }),
   };
 }
@@ -104,7 +117,7 @@ function stateOf(
 export type TokenListRow = {
   id: string;
   code: string | null;
-  kind: "monthly" | "admission";
+  kind: "monthly" | "admission" | "leave";
   early: boolean;
   period: string;
   studentId: string;
@@ -118,6 +131,8 @@ export type TokenListRow = {
   /** Money received on this token. */
   paidHerePaisa: number;
   remainingPaisa: number;
+  /** Leave token only: money the hostel still has to give back. */
+  giveBackPaisa: number;
   status: TokenStatus;
   state: TokenState;
 };
@@ -131,7 +146,8 @@ export async function listTokens(
   assertRole(actor, "admin", "cashier");
   const allowed = await accessibleBuildingIds(actor);
   if (allowed && allowed.length === 0) return [];
-  const where: SQL[] = [eq(tokens.orgId, actor.orgId), eq(tokens.period, period)];
+  // The month's bills. Leave tokens (final settlements) are on the student's page, not in the month's list.
+  const where: SQL[] = [eq(tokens.orgId, actor.orgId), eq(tokens.period, period), ne(tokens.kind, "leave")];
   if (allowed) where.push(inArray(tokens.buildingId, allowed));
   if (buildingId) where.push(eq(tokens.buildingId, buildingId));
   const rows = await db()
@@ -158,7 +174,7 @@ export async function listTokens(
   const ids = rows.map((r) => r.studentId);
   const [lines, latest, paid] = await Promise.all([
     linesByStudent(actor.orgId, ids),
-    latestPeriods(ids),
+    latestTokenIds(ids),
     paidOnTokens(rows.map((r) => r.id)),
   ]);
   return rows
@@ -167,7 +183,7 @@ export async function listTokens(
       return {
         ...r,
         paidHerePaisa,
-        ...stateOf(lines.get(r.studentId) ?? [], r, latest.get(r.studentId) === r.period, paidHerePaisa),
+        ...stateOf(lines.get(r.studentId) ?? [], r, latest.get(r.studentId) === r.id, paidHerePaisa),
       };
     })
     .filter(
@@ -206,7 +222,7 @@ export async function listStudentTokens(actor: SessionUser, studentId: string) {
     })
     .from(tokens)
     .where(eq(tokens.studentId, student.id))
-    .orderBy(desc(tokens.period))
+    .orderBy(desc(tokens.period), desc(tokens.createdAt))
     .limit(36);
   const [lines, paid] = await Promise.all([
     linesByStudent(actor.orgId, [student.id]),
@@ -260,7 +276,7 @@ export async function findLatestToken(actor: SessionUser, query: string): Promis
     .select({ code: tokens.code })
     .from(tokens)
     .where(eq(tokens.studentId, studentId))
-    .orderBy(desc(tokens.period))
+    .orderBy(desc(tokens.period), desc(tokens.createdAt))
     .limit(1);
   if (!latest?.code) throw new AppError("NOT_FOUND", "This student has no token yet.");
   return { code: latest.code, studentId };
@@ -311,16 +327,16 @@ export async function getTokenView(actor: SessionUser, code: string) {
       .where(eq(payments.tokenId, row.token.id))
       .orderBy(asc(payments.createdAt)),
     db()
-      .select({ code: tokens.code, period: tokens.period })
+      .select({ id: tokens.id, code: tokens.code, period: tokens.period })
       .from(tokens)
       .where(eq(tokens.studentId, row.student.id))
-      .orderBy(desc(tokens.period))
+      .orderBy(desc(tokens.period), desc(tokens.createdAt))
       .limit(1),
     db().select().from(mealSettlements).where(eq(mealSettlements.tokenId, row.token.id)).limit(1),
     linesByStudent(actor.orgId, [row.student.id]),
   ]);
   const latest = latestRow[0];
-  const isLatest = latest?.period === row.token.period;
+  const isLatest = latest?.id === row.token.id;
   const paidHerePaisa = paymentRows.filter((p) => !p.voidedAt).reduce((s, p) => s + p.amountPaisa, 0);
   const st = stateOf(ledger.get(row.student.id) ?? [], row.token, isLatest, paidHerePaisa);
   const accounts =
@@ -346,6 +362,7 @@ export async function getTokenView(actor: SessionUser, code: string) {
       phone: row.student.phone,
       status: row.student.status,
       college: row.student.college,
+      leftDate: row.student.leftDate,
     },
     buildingCode: row.buildingCode,
     current: lines.filter((l) => l.kind === "current"),
@@ -356,6 +373,8 @@ export async function getTokenView(actor: SessionUser, code: string) {
     isLatest,
     latestCode: latest?.code ?? null,
     meal: settlement[0] ?? null,
+    /** Leave token: money given back to the student since the leave. */
+    refunds: row.token.kind === "leave" ? await refundsSince(row.student.id, row.token.createdAt) : [],
     accounts,
     /** What is unpaid in each of the three accounts, and the order a payment fills them (payment form). */
     fundDues: fundDues(openDues(ledger.get(row.student.id) ?? [])),
@@ -363,6 +382,22 @@ export async function getTokenView(actor: SessionUser, code: string) {
   };
 }
 export type TokenView = Awaited<ReturnType<typeof getTokenView>>;
+
+/** Refunds paid to a student from a moment on (the leave token shows the money given back). */
+async function refundsSince(studentId: string, since: Date) {
+  return db()
+    .select({
+      id: refunds.id,
+      amountPaisa: refunds.amountPaisa,
+      paidDate: refunds.paidDate,
+      accountName: paymentAccounts.name,
+      note: refunds.note,
+    })
+    .from(refunds)
+    .innerJoin(paymentAccounts, eq(paymentAccounts.id, refunds.accountId))
+    .where(and(eq(refunds.studentId, studentId), gte(refunds.createdAt, since)))
+    .orderBy(asc(refunds.createdAt));
+}
 
 // ---------------------------------------------------------------------------
 // Printing
@@ -372,7 +407,9 @@ export type PrintableToken = {
   id: string;
   code: string | null;
   period: Period;
-  kind: "monthly" | "admission";
+  kind: "monthly" | "admission" | "leave";
+  /** Leave token: the last day. */
+  leftDate: string | null;
   studentName: string;
   studentCode: string;
   buildingCode: string;
@@ -390,6 +427,8 @@ export type PrintableToken = {
     accountName: string;
     trxId: string | null;
   }[];
+  /** Leave token: money given back to the student. */
+  refunds: { id: string; paidDate: string; amountPaisa: number; accountName: string }[];
 };
 
 /** Tokens to print: a whole month (optionally one building), or one token. Students only get their own. */
@@ -399,7 +438,7 @@ export async function getPrintableTokens(
 ): Promise<{ tokens: PrintableToken[]; accounts: { name: string; details: string | null }[] }> {
   const where: SQL[] = [eq(tokens.orgId, actor.orgId)];
   if (query.tokenId) where.push(eq(tokens.id, query.tokenId));
-  else if (query.period) where.push(eq(tokens.period, query.period));
+  else if (query.period) where.push(eq(tokens.period, query.period), ne(tokens.kind, "leave"));
   else throw new AppError("VALIDATION", "Choose a month.");
   if (query.buildingId) where.push(eq(tokens.buildingId, query.buildingId));
 
@@ -420,6 +459,9 @@ export async function getPrintableTokens(
       code: tokens.code,
       period: tokens.period,
       kind: tokens.kind,
+      leftDate: students.leftDate,
+      studentId: tokens.studentId,
+      createdAt: tokens.createdAt,
       studentName: students.fullName,
       studentCode: students.studentCode,
       buildingCode: buildings.code,
@@ -462,14 +504,21 @@ export async function getPrintableTokens(
       .orderBy(asc(paymentAccounts.method), asc(paymentAccounts.name)),
   ]);
 
+  const leaveRefunds = new Map<string, PrintableToken["refunds"]>();
+  for (const r of rows.filter((t) => t.kind === "leave")) {
+    leaveRefunds.set(r.id, await refundsSince(r.studentId, r.createdAt));
+  }
+
   return {
-    tokens: rows.map((r) => ({
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    tokens: rows.map(({ studentId: _student, createdAt: _created, ...r }) => ({
       ...r,
       buildingCode: r.buildingCode ?? "",
       seatText: (r.seatText ?? "").replace(/^.*? · /, ""),
       current: lines.filter((l) => l.tokenId === r.id && l.kind === "current"),
       previous: lines.filter((l) => l.tokenId === r.id && l.kind === "previous"),
       payments: paid.filter((p) => p.tokenId === r.id),
+      refunds: leaveRefunds.get(r.id) ?? [],
     })),
     accounts: accounts.filter((a) => a.method !== "cash").map((a) => ({ name: a.name, details: a.details })),
   };

@@ -14,10 +14,17 @@ const STATE_LABEL: Record<TokenState, string> = {
   partial: "Partly paid",
   unpaid: "Unpaid",
   carried: "Carried to newer token",
+  give_back: "To give back",
 };
-const STATE_VARIANT = { paid: "success", partial: "warn", unpaid: "destructive", carried: "secondary" } as const;
+const STATE_VARIANT = {
+  paid: "success",
+  partial: "warn",
+  unpaid: "destructive",
+  carried: "secondary",
+  give_back: "info",
+} as const;
 
-/** Paid / partly paid / unpaid, or "carried" for an older token whose unpaid money moved to the newest token. */
+/** Paid / partly paid / unpaid, "to give back" (leave token), or "carried" for an older token whose unpaid money moved to the newest token. */
 export function TokenStateBadge({ state }: { state: TokenState }) {
   return <Badge variant={STATE_VARIANT[state]}>{STATE_LABEL[state]}</Badge>;
 }

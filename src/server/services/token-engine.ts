@@ -39,11 +39,14 @@ import {
   admissionDrafts,
   dayRange,
   dueLines,
+  leaveTokenCode,
+  leaveTokenLines,
   mealCutoff,
   monthLines,
   shortMonth,
   tokenCode,
   totalOf,
+  type LeaveTokenInput,
   type TokenLineDraft,
 } from "@/server/domain/tokens";
 import { AppError } from "@/server/errors";
@@ -122,7 +125,11 @@ type TokenRow = typeof tokens.$inferSelect;
 export async function latestTokens(tx: DbOrTx, studentIds: string[]): Promise<Map<string, TokenRow>> {
   const map = new Map<string, TokenRow>();
   if (studentIds.length === 0) return map;
-  const rows = await tx.select().from(tokens).where(inArray(tokens.studentId, studentIds)).orderBy(desc(tokens.period));
+  const rows = await tx
+    .select()
+    .from(tokens)
+    .where(inArray(tokens.studentId, studentIds))
+    .orderBy(desc(tokens.period), desc(tokens.createdAt));
   for (const r of rows) if (!map.has(r.studentId)) map.set(r.studentId, r);
   return map;
 }
@@ -390,7 +397,7 @@ async function insertToken(
     student: SeatInfo;
     period: Period;
     code: string;
-    kind: "monthly" | "admission";
+    kind: "monthly" | "admission" | "leave";
     early: boolean;
     lines: TokenLineDraft[];
     mealFrom: DateString | null;
@@ -606,6 +613,78 @@ export async function createAdmissionToken(
     })),
   );
   return { tokenId, code, period: drafts.period, lines: drafts.lines, totalPaisa: totalOf(drafts.lines) };
+}
+
+// ---------------------------------------------------------------------------
+// The leave token (the last token: the final settlement)
+// ---------------------------------------------------------------------------
+
+/** The student and the seat of one seat assignment (also an ended one: used for the leave token). */
+export async function seatInfoOfAssignment(tx: DbOrTx, orgId: string, assignmentId: string): Promise<SeatInfo | null> {
+  const [r] = await tx
+    .select({
+      studentId: students.id,
+      studentCode: students.studentCode,
+      fullName: students.fullName,
+      admissionDate: students.admissionDate,
+      buildingId: seatAssignments.buildingId,
+      buildingCode: buildings.code,
+      roomNumber: rooms.number,
+      seatLabel: seats.label,
+      rentPaisa: seatAssignments.rentPaisa,
+      seatStart: seatAssignments.startDate,
+    })
+    .from(seatAssignments)
+    .innerJoin(students, eq(students.id, seatAssignments.studentId))
+    .innerJoin(buildings, eq(buildings.id, seatAssignments.buildingId))
+    .innerJoin(rooms, eq(rooms.id, seatAssignments.roomId))
+    .innerJoin(seats, eq(seats.id, seatAssignments.seatId))
+    .where(and(eq(seatAssignments.orgId, orgId), eq(seatAssignments.id, assignmentId)))
+    .limit(1);
+  if (!r) return null;
+  const { seatStart, ...rest } = r;
+  return { ...rest, firstSeatDate: seatStart };
+}
+
+export type LeaveToken = { tokenId: string; code: string; period: Period; totalPaisa: Paisa };
+
+/**
+ * Write the leave token: a snapshot of the leave statement (nothing is posted: the leave already did that).
+ * Its total = the final balance (+ the student pays, − the hostel gives back). Meals up to the last day are on it.
+ */
+export async function createLeaveToken(
+  tx: Transaction,
+  orgId: string,
+  input: {
+    student: SeatInfo;
+    period: Period;
+    statement: LeaveTokenInput;
+    mealFrom: DateString | null;
+    actorMembershipId: string | null;
+  },
+): Promise<LeaveToken> {
+  const lines = leaveTokenLines(input.statement);
+  const code = leaveTokenCode(
+    tokenCode({
+      period: input.period,
+      buildingCode: input.student.buildingCode,
+      roomNumber: input.student.roomNumber,
+      seatLabel: input.student.seatLabel,
+      studentCode: input.student.studentCode,
+    }),
+  );
+  const tokenId = await insertToken(tx, orgId, {
+    student: input.student,
+    period: input.period,
+    code,
+    kind: "leave",
+    early: false,
+    lines,
+    mealFrom: input.mealFrom,
+    mealTo: input.statement.lastDay,
+    actorMembershipId: input.actorMembershipId,
+  });
+  return { tokenId, code, period: input.period, totalPaisa: totalOf(lines) };
 }
 
 // ---------------------------------------------------------------------------

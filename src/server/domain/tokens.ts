@@ -156,11 +156,91 @@ export function mealCutoff(tokenPeriod: Period, today: DateString): DateString {
   return today < lastOfPrevious ? today : lastOfPrevious;
 }
 
-export type TokenState = "paid" | "partial" | "unpaid" | "carried";
+/** give_back = a leave token where the hostel still owes the student money. */
+export type TokenState = "paid" | "partial" | "unpaid" | "carried" | "give_back";
 
 /** A newer token takes over what is still unpaid: an older token is either paid or "carried". */
 export function tokenState(input: { isLatest: boolean; remainingPaisa: Paisa; paidPaisa: Paisa }): TokenState {
   if (input.remainingPaisa <= 0) return "paid";
   if (!input.isLatest) return "carried";
+  return input.paidPaisa > 0 ? "partial" : "unpaid";
+}
+
+// ---------------------------------------------------------------------------
+// Leave token (the last token, made when the student leaves)
+// ---------------------------------------------------------------------------
+
+export type LeaveTokenInput = {
+  lastDay: DateString;
+  /** What the student owed (+) or had paid ahead (−) on each head just before leaving. */
+  before: Partial<Record<LedgerHead, Paisa>>;
+  meal: { range: string | null; costPaisa: Paisa; depositPaisa: Paisa; differencePaisa: Paisa } | null;
+  unusedDays: number;
+  rentBackPaisa: Paisa;
+  baburchiBackPaisa: Paisa;
+  advanceChargedPaisa: Paisa;
+};
+
+const BEFORE_LABEL: Record<LedgerHead, string> = {
+  rent: "Rent",
+  meal: "Meal",
+  baburchi: "Baburchi",
+  service_charge: "Service charge",
+  advance: "Advance",
+  other: "Other",
+  credit: "Extra paid",
+};
+const HEAD_ORDER: LedgerHead[] = ["rent", "meal", "baburchi", "service_charge", "advance", "other", "credit"];
+const taka = (p: Paisa) => `৳${(p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+/**
+ * The lines of the leave token. "On leaving" (current): the last meals against the meal money already billed,
+ * rent (and old-style baburchi) for the days after the last day, and the advance coming back. "Before leaving"
+ * (due): what was still owed or paid ahead. The total is the final settlement: + the student pays, − the hostel
+ * gives back. Nothing here is posted again: the leave itself already wrote it to the ledger.
+ */
+export function leaveTokenLines(input: LeaveTokenInput): TokenLineDraft[] {
+  const day = `${Number(input.lastDay.slice(8, 10))} ${MON[Number(input.lastDay.slice(5, 7)) - 1]}`;
+  const lines: TokenLineDraft[] = [];
+  const add = (
+    section: "current" | "due",
+    head: LedgerHead,
+    label: string,
+    detail: string | null,
+    amountPaisa: Paisa,
+  ) => {
+    if (amountPaisa !== 0) lines.push({ section, head, label, detail, amountPaisa, post: false });
+  };
+  if (input.meal) {
+    add(
+      "current",
+      "meal",
+      "Meals (leaving)",
+      `${input.meal.range ? `${input.meal.range}: ` : ""}eaten ${taka(input.meal.costPaisa)} − deposit ${taka(input.meal.depositPaisa)}`,
+      input.meal.differencePaisa,
+    );
+  }
+  add("current", "rent", "Rent back", `${input.unusedDays} day(s) after ${day}`, -input.rentBackPaisa);
+  add("current", "baburchi", "Baburchi back", `after ${day}`, -input.baburchiBackPaisa);
+  add("current", "advance", "Advance back", "returned on leaving", -input.advanceChargedPaisa);
+  for (const head of HEAD_ORDER) {
+    const v = input.before[head] ?? 0;
+    const label =
+      head === "credit" ? "Extra paid" : v > 0 ? `${BEFORE_LABEL[head]} due` : `${BEFORE_LABEL[head]} paid ahead`;
+    add("due", head, label, "before leaving", v);
+  }
+  return lines;
+}
+
+/** The leave token's ID: the usual token ID with an "L" at the end (2612-178101A-001L). */
+export const leaveTokenCode = (code: string) => `${code}L`;
+
+/**
+ * The leave token's state, from the student's whole balance now (+ they still owe, − the hostel still owes them).
+ * Settled = "paid"; the hostel still has money to give back = "give_back".
+ */
+export function leaveTokenState(input: { balancePaisa: Paisa; paidPaisa: Paisa }): TokenState {
+  if (input.balancePaisa < 0) return "give_back";
+  if (input.balancePaisa === 0) return "paid";
   return input.paidPaisa > 0 ? "partial" : "unpaid";
 }

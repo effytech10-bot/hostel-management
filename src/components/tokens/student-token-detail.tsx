@@ -49,7 +49,11 @@ export async function StudentTokenDetailPage({ actor, code }: { actor: SessionUs
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-head text-[22px] leading-tight font-extrabold tracking-tight">
-            {token.kind === "admission" ? "Admission bill" : `Bill for ${formatPeriod(token.period)}`}
+            {token.kind === "admission"
+              ? "Admission bill"
+              : token.kind === "leave"
+                ? "Final settlement (leaving)"
+                : `Bill for ${formatPeriod(token.period)}`}
           </h1>
           <p className="text-muted mt-0.5 font-mono text-[12px]">{token.code}</p>
         </div>
@@ -78,6 +82,13 @@ export async function StudentTokenDetailPage({ actor, code }: { actor: SessionUs
         <div className="border-bad-line bg-bad-bg flex items-center justify-between rounded-[10px] border p-3.5 text-[13.5px]">
           <span className="text-bad font-medium">Still unpaid from this bill:</span>
           <span className="text-bad text-[16px] font-bold tabular-nums">{formatTaka(view.remainingPaisa)}</span>
+        </div>
+      )}
+
+      {view.giveBackPaisa > 0 && (
+        <div className="border-line bg-surface-2 flex items-center justify-between rounded-[10px] border p-3.5 text-[13.5px]">
+          <span className="text-ink font-medium">The hostel will give you back:</span>
+          <span className="text-ink text-[16px] font-bold tabular-nums">{formatTaka(view.giveBackPaisa)}</span>
         </div>
       )}
 
