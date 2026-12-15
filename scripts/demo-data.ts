@@ -724,6 +724,37 @@ function demoDetails(s: Student) {
   };
 }
 
+/** The demo's first expense names, as the heads of the hostel's cost sheets (owner, 15 Dec 2026). */
+const DEMO_CATEGORY: Record<string, string> = {
+  Bazar: "Market Expense",
+  "House rent": "Building Rent",
+  "Electricity bill": "Electricity",
+  "Baburchi salary": "Staff Salary",
+  Cleaning: "Staff Salary",
+  Furniture: "Product Invest",
+  Gas: "Others Expense",
+  Internet: "Others Expense",
+  "Water bill": "Others Expense",
+  "Repair & maintenance": "Others Expense",
+};
+
+/** Move the demo's saved expenses from the old category names to the cost-sheet heads. */
+async function categoriesPhase(sql: Sql, orgId: string) {
+  let moved = 0;
+  for (const [from, to] of Object.entries(DEMO_CATEGORY)) {
+    const [old] = await sql`select id from expense_categories where org_id = ${orgId} and lower(name) = lower(${from})`;
+    if (!old) continue;
+    await sql`insert into expense_categories (org_id, name) values (${orgId}, ${to}) on conflict do nothing`;
+    const [target] =
+      await sql`select id from expense_categories where org_id = ${orgId} and lower(name) = lower(${to})`;
+    const r =
+      await sql`update finance_entries set category_id = ${target.id} where org_id = ${orgId} and category_id = ${old.id}`;
+    moved += r.count;
+    await sql`delete from expense_categories where id = ${old.id} and org_id = ${orgId}`;
+  }
+  console.log(`${moved} demo expense(s) moved to the cost-sheet categories.`);
+}
+
 /** Fill the profile details of demo students admitted before these fields existed. */
 async function detailsPhase(sql: Sql, orgId: string) {
   let n = 0;
@@ -774,6 +805,8 @@ async function main() {
       await stakeholdersPhase(sql, orgId, org.name);
     } else if (values.phase === "details") {
       await detailsPhase(sql, orgId);
+    } else if (values.phase === "categories") {
+      await categoriesPhase(sql, orgId);
     } else if (values.phase === "summary") {
       await summary(sql, orgId);
       if (values.to) {
@@ -797,7 +830,7 @@ async function main() {
         );
       }
     } else {
-      throw new Error("--phase wipe | setup | run | stakeholders | details | summary");
+      throw new Error("--phase wipe | setup | run | stakeholders | details | categories | summary");
     }
   } finally {
     await sql.end();
@@ -1271,7 +1304,7 @@ function buildEvents(): Ev[] {
           kind: "expense",
           fund,
           title,
-          category,
+          category: DEMO_CATEGORY[category] ?? category,
           amount: String(amount),
           accountId: c.accountId(acc),
           entryDate: date,

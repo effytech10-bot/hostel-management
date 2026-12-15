@@ -13,7 +13,9 @@ import { db } from "@/server/db/client";
 import { earliestEditablePeriod, getEffectiveRates, listRateHistory, SUGGESTED_RATES } from "@/server/services/rates";
 import { getMealCutoffHour, getPaymentOrder } from "@/server/services/org-settings";
 import { listPaymentAccounts } from "@/server/services/payments";
+import { listExpenseCategoryInfo } from "@/server/services/finance";
 import { listStakeholders } from "@/server/services/stakeholders";
+import { ExpenseCategoriesForm } from "./expense-categories-form";
 import { MealCutoffForm } from "./meal-cutoff-form";
 import { PaymentAccounts } from "./payment-accounts";
 import { PaymentOrderForm } from "./payment-order-form";
@@ -27,13 +29,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const { month } = await searchParams;
   const period = month && isValidPeriod(month) ? month : currentPeriod();
 
-  const [effective, history, accounts, cutoffHour, paymentOrder, people] = await Promise.all([
+  const [effective, history, accounts, cutoffHour, paymentOrder, people, categories] = await Promise.all([
     getEffectiveRates(db(), actor.orgId, period),
     listRateHistory(actor),
     listPaymentAccounts(actor, { includeInactive: true }),
     getMealCutoffHour(db(), actor.orgId),
     getPaymentOrder(db(), actor.orgId),
     listStakeholders(actor),
+    listExpenseCategoryInfo(actor),
   ]);
   const locked = period < earliestEditablePeriod();
   const hasOwnRow = effective?.fromPeriod === period;
@@ -172,6 +175,25 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               isActive: a.isActive,
             }))}
           />
+        </CardContent>
+      </Card>
+
+      <Card id="expense-categories" className="mt-6 scroll-mt-24">
+        <CardHeader>
+          <div>
+            <CardTitle>Expense categories</CardTitle>
+            <CardDescription>
+              The heads of the hostel&apos;s cost sheets (Cost sheet 1 and 2) and any the hostel adds. Every expense
+              belongs to one of these; the{" "}
+              <Link href="/admin/expenses/statement" className="text-gold-600 font-semibold hover:underline">
+                Expense statement
+              </Link>{" "}
+              shows each month category by category.
+            </CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <ExpenseCategoriesForm categories={categories} />
         </CardContent>
       </Card>
 

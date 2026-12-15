@@ -25,20 +25,6 @@ const KINDS: { key: Kind; label: string; hint: string }[] = [
   },
 ];
 
-/** Shown in the category list until the hostel has its own. Picking one creates it. */
-const SUGGESTED_CATEGORIES = [
-  "Bazar",
-  "Baburchi salary",
-  "Gas",
-  "House rent",
-  "Electricity bill",
-  "Water bill",
-  "Internet",
-  "Staff salary",
-  "Repair & maintenance",
-  "Cleaning",
-];
-
 const labelClass = "text-[12.5px] font-semibold text-ink-2";
 
 export function EntryForm({
@@ -64,7 +50,8 @@ export function EntryForm({
     if (requestIdRef.current) requestIdRef.current.value = crypto.randomUUID();
   }, [state.saved]);
 
-  const options = [...new Set([...categories, ...SUGGESTED_CATEGORIES])];
+  // The cost-sheet heads and the hostel's own categories (Settings: Expense categories).
+  const options = categories;
 
   return (
     <div className="flex flex-col gap-3.5">

@@ -111,6 +111,16 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
     - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: hostel account = cash + bKash + bank + Waste. Migrations 0013, 0014.
     - Expenses & transfers is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
+    - **Expense categories** (owner, 15 Dec 2026): the heads of the hostel's two cost sheets are the default
+      categories (`domain/expense-categories.ts`: Electricity, Market Expense, Others Expense, Product Invest,
+      Personal Pay, Building Rent, Staff Salary, Advance Pay, Investment, Personal Loan, Sublist Tour Loan).
+      They are offered before they are used (saved on first use); Settings → Expense categories lists every
+      category with its use, adds new ones and hides / shows them (`expense_category.create|hide|show`).
+    - **Expense statement** (`/admin/expenses/statement?month=`, button on the Expenses page): the whole month
+      category by category like the cost sheets (summary with share and last month, then each category's lines
+      and total), Print / PDF and Excel (`/api/finance/expense-statement`, `expense-statement-xlsx.ts`).
+      Only expenses; cancelled ones are not counted. Demo: `scripts/demo-data.ts --phase categories` moved the
+      demo's old category names to these heads.
     - **Stakeholders** (14 Dec 2026, migration 0015, applied on live): `stakeholders` table (name, `share_bp` basis
       points, `sort_order`); Settings → Stakeholders saves the whole list, the last one is always 100% minus the
       others. Each month's **Actual** net income (all accounts: students' payments − refunds − expenses, see

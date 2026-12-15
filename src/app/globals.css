@@ -404,6 +404,11 @@
   body {
     background: #fff !important;
   }
+  /* No menu bars on paper. */
+  aside.sidebar-night,
+  header.sidebar-night {
+    display: none !important;
+  }
   .page-enter > *,
   .stagger > * {
     animation: none !important;

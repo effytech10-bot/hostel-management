@@ -37,6 +37,12 @@ import {
 } from "@/server/db/schema";
 import { HEAD_LABEL, LEDGER_HEADS, mealCost, type LedgerHead } from "@/server/domain/billing";
 import {
+  compareCategories,
+  defaultCategory,
+  DEFAULT_EXPENSE_CATEGORIES,
+  offeredCategories,
+} from "@/server/domain/expense-categories";
+import {
   CASH_SOURCES,
   chargedIncome,
   fundOfHead,
@@ -94,11 +100,146 @@ const KIND_TITLE: Record<FinanceEntryKind, string> = {
 export async function listExpenseCategories(actor: SessionUser): Promise<string[]> {
   assertRole(actor, "admin");
   const rows = await db()
-    .select({ name: expenseCategories.name })
+    .select({ name: expenseCategories.name, isActive: expenseCategories.isActive })
     .from(expenseCategories)
-    .where(and(eq(expenseCategories.orgId, actor.orgId), eq(expenseCategories.isActive, true)))
-    .orderBy(asc(expenseCategories.name));
-  return rows.map((r) => r.name);
+    .where(eq(expenseCategories.orgId, actor.orgId));
+  return offeredCategories(rows);
+}
+
+export type ExpenseCategoryInfo = {
+  name: string;
+  hint: string | null;
+  /** 1 or 2 = one of the heads of the hostel's cost sheets. */
+  sheet: 1 | 2 | null;
+  active: boolean;
+  count: number;
+  totalPaisa: Paisa;
+  lastDate: DateString | null;
+};
+
+/** Every expense category for Settings: the cost-sheet heads, the hostel's own ones, and how much each was used. */
+export async function listExpenseCategoryInfo(actor: SessionUser): Promise<ExpenseCategoryInfo[]> {
+  assertRole(actor, "admin");
+  const [rows, used] = await Promise.all([
+    db()
+      .select({ id: expenseCategories.id, name: expenseCategories.name, isActive: expenseCategories.isActive })
+      .from(expenseCategories)
+      .where(eq(expenseCategories.orgId, actor.orgId)),
+    db()
+      .select({
+        categoryId: financeEntries.categoryId,
+        n: sql<number>`count(*)`.mapWith(Number),
+        total: sql<number>`coalesce(sum(${financeEntries.amountPaisa}), 0)`.mapWith(Number),
+        last: sql<string | null>`max(${financeEntries.entryDate})::text`,
+      })
+      .from(financeEntries)
+      .where(
+        and(
+          eq(financeEntries.orgId, actor.orgId),
+          eq(financeEntries.kind, "expense"),
+          isNull(financeEntries.reversesId),
+          isNull(financeEntries.voidedAt),
+        ),
+      )
+      .groupBy(financeEntries.categoryId),
+  ]);
+  const useOf = new Map(used.map((u) => [u.categoryId, u]));
+  const out: ExpenseCategoryInfo[] = rows.map((r) => {
+    const u = useOf.get(r.id);
+    const d = defaultCategory(r.name);
+    return {
+      name: r.name,
+      hint: d?.hint ?? null,
+      sheet: d?.sheet ?? null,
+      active: r.isActive,
+      count: u?.n ?? 0,
+      totalPaisa: u?.total ?? 0,
+      lastDate: u?.last ?? null,
+    };
+  });
+  for (const d of DEFAULT_EXPENSE_CATEGORIES) {
+    if (out.some((c) => c.name.toLowerCase() === d.name.toLowerCase())) continue;
+    out.push({ name: d.name, hint: d.hint, sheet: d.sheet, active: true, count: 0, totalPaisa: 0, lastDate: null });
+  }
+  return out.sort((a, b) => Number(!a.active) - Number(!b.active) || compareCategories(a.name, b.name));
+}
+
+async function findCategory(tx: Tx, orgId: string, name: string) {
+  const [row] = await tx
+    .select({ id: expenseCategories.id, name: expenseCategories.name, isActive: expenseCategories.isActive })
+    .from(expenseCategories)
+    .where(and(eq(expenseCategories.orgId, orgId), sql`lower(${expenseCategories.name}) = lower(${name})`))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Settings: a new expense category (or a hidden one shown again). */
+export async function addExpenseCategory(actor: SessionUser, input: { name: string }): Promise<{ name: string }> {
+  assertRole(actor, "admin");
+  return db().transaction(async (tx) => {
+    const row = await findCategory(tx, actor.orgId, input.name);
+    if (row?.isActive || (!row && defaultCategory(input.name))) {
+      throw new AppError("CONFLICT", `"${row?.name ?? defaultCategory(input.name)!.name}" is already a category.`);
+    }
+    if (row) {
+      await tx.update(expenseCategories).set({ isActive: true }).where(eq(expenseCategories.id, row.id));
+      await writeAudit(tx, {
+        orgId: actor.orgId,
+        actorMembershipId: actor.membershipId,
+        action: "expense_category.show",
+        entityType: "expense_category",
+        entityId: row.id,
+        after: { name: row.name },
+      });
+      return { name: row.name };
+    }
+    const [created] = await tx
+      .insert(expenseCategories)
+      .values({ orgId: actor.orgId, name: input.name })
+      .returning({ id: expenseCategories.id, name: expenseCategories.name });
+    await writeAudit(tx, {
+      orgId: actor.orgId,
+      actorMembershipId: actor.membershipId,
+      action: "expense_category.create",
+      entityType: "expense_category",
+      entityId: created.id,
+      after: { name: created.name },
+    });
+    return { name: created.name };
+  });
+}
+
+/** Settings: hide a category from the expense form (old expenses keep it), or show it again. */
+export async function setExpenseCategoryActive(
+  actor: SessionUser,
+  input: { name: string; active: boolean },
+): Promise<{ name: string; changed: boolean }> {
+  assertRole(actor, "admin");
+  return db().transaction(async (tx) => {
+    let row = await findCategory(tx, actor.orgId, input.name);
+    if (!row) {
+      const d = defaultCategory(input.name);
+      if (!d) throw new AppError("NOT_FOUND", "Category not found.");
+      if (input.active) return { name: d.name, changed: false };
+      // A cost-sheet head that was never used is saved now, so it can be hidden.
+      const [created] = await tx
+        .insert(expenseCategories)
+        .values({ orgId: actor.orgId, name: d.name, isActive: true })
+        .returning({ id: expenseCategories.id, name: expenseCategories.name, isActive: expenseCategories.isActive });
+      row = created;
+    }
+    if (row.isActive === input.active) return { name: row.name, changed: false };
+    await tx.update(expenseCategories).set({ isActive: input.active }).where(eq(expenseCategories.id, row.id));
+    await writeAudit(tx, {
+      orgId: actor.orgId,
+      actorMembershipId: actor.membershipId,
+      action: input.active ? "expense_category.show" : "expense_category.hide",
+      entityType: "expense_category",
+      entityId: row.id,
+      after: { name: row.name },
+    });
+    return { name: row.name, changed: true };
+  });
 }
 
 export type SavedEntry = { id: string; voucherNo: string; duplicate: boolean };
@@ -437,6 +578,70 @@ export async function listFinanceEntries(actor: SessionUser, f: EntryFilters) {
     .orderBy(desc(financeEntries.entryDate), desc(financeEntries.createdAt))
     .limit(500);
 }
+
+// ---------------------------------------------------------------------------
+// Expense statement: the whole month, category by category (like the hostel's cost sheets)
+// ---------------------------------------------------------------------------
+
+const NO_CATEGORY = "No category";
+
+export async function getExpenseStatement(actor: SessionUser, period: Period) {
+  assertRole(actor, "admin");
+  const [entries, prevEntries, offered] = await Promise.all([
+    listFinanceEntries(actor, { period, kind: "expense" }),
+    listFinanceEntries(actor, { period: addMonths(period, -1), kind: "expense" }),
+    listExpenseCategories(actor),
+  ]);
+  const live = entries.filter((e) => !e.voidedAt);
+  const nameOf = (e: { category: string | null }) => e.category ?? NO_CATEGORY;
+  const prevBy = new Map<string, Paisa>();
+  for (const e of prevEntries) {
+    if (e.voidedAt) continue;
+    const k = nameOf(e).toLowerCase();
+    prevBy.set(k, (prevBy.get(k) ?? 0) + e.amountPaisa);
+  }
+
+  const names: string[] = [];
+  for (const n of [...offered, ...live.map(nameOf)])
+    if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n);
+  names.sort(compareCategories);
+
+  const categories = names.map((name) => {
+    const rows = live
+      .filter((e) => nameOf(e).toLowerCase() === name.toLowerCase())
+      .sort((a, b) => a.entryDate.localeCompare(b.entryDate) || a.voucherNo.localeCompare(b.voucherNo))
+      .map((e) => ({
+        id: e.id,
+        date: e.entryDate,
+        voucherNo: e.voucherNo,
+        title: e.title,
+        note: e.note,
+        buildingCode: e.buildingCode,
+        paidFrom: e.accountName,
+        byName: e.byName,
+        amountPaisa: e.amountPaisa,
+      }));
+    return {
+      name,
+      hint: defaultCategory(name)?.hint ?? null,
+      entries: rows,
+      count: rows.length,
+      totalPaisa: rows.reduce((t, r) => t + r.amountPaisa, 0),
+      prevPaisa: prevBy.get(name.toLowerCase()) ?? 0,
+    };
+  });
+  const today = dhakaDate();
+  return {
+    period,
+    asOf: periodEnd(period) < today ? periodEnd(period) : today,
+    categories,
+    totalPaisa: categories.reduce((t, c) => t + c.totalPaisa, 0),
+    prevTotalPaisa: categories.reduce((t, c) => t + c.prevPaisa, 0),
+    count: live.length,
+    cancelled: entries.length - live.length,
+  };
+}
+export type ExpenseStatement = Awaited<ReturnType<typeof getExpenseStatement>>;
 
 // ---------------------------------------------------------------------------
 // Building blocks (each is one grouped query)

@@ -1,4 +1,4 @@
-import { Scale, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { FileSpreadsheet, Scale, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -521,6 +521,12 @@ export async function ExpensesPage({
         title="Expenses & transfers"
         description="Type every expense and every transfer between cash, bKash and bank."
       >
+        <Button asChild size="sm" className="gap-1.5">
+          <Link href={`/admin/expenses/statement?month=${period}`}>
+            <FileSpreadsheet className="size-4" />
+            Expense statement
+          </Link>
+        </Button>
         <Button asChild variant="outline" size="sm">
           <Link href={href(addMonths(period, -1))}>← {formatPeriod(addMonths(period, -1))}</Link>
         </Button>

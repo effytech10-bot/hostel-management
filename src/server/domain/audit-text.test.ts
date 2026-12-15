@@ -201,6 +201,19 @@ describe("audit sentences", () => {
     expect(cancelled.facts[0].value).toBe("typed twice");
   });
 
+  it("expense category hidden and shown again", () => {
+    const hide = describeAudit(
+      row("expense_category.hide", "expense_category", null, null, { name: "Personal Loan" }),
+      L,
+    );
+    expect(sentenceText(hide.sentence)).toBe("খরচের ক্যাটাগরি Personal Loan খরচের ফর্ম থেকে লুকানো হয়েছে");
+    const show = describeAudit(
+      row("expense_category.show", "expense_category", null, null, { name: "Personal Loan" }),
+      L,
+    );
+    expect(sentenceText(show.sentence)).toBe("খরচের ক্যাটাগরি Personal Loan আবার খরচের ফর্মে দেখানো হচ্ছে");
+  });
+
   it("stakeholder money and shares", () => {
     const took = describeAudit(
       row("finance.stakeholder_withdraw", "finance_entry", null, null, {

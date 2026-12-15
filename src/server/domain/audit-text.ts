@@ -470,6 +470,20 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
           b.entryDate && { label: "তারিখ", value: bnDate(b.entryDate) },
         ]),
       };
+    case "expense_category.hide":
+    case "expense_category.show": {
+      const show = row.action === "expense_category.show";
+      return {
+        ...base,
+        icon: "account",
+        tone: "info",
+        sentence: [
+          "খরচের ক্যাটাগরি ",
+          { b: str(a.name) },
+          show ? " আবার খরচের ফর্মে দেখানো হচ্ছে" : " খরচের ফর্ম থেকে লুকানো হয়েছে",
+        ],
+      };
+    }
     case "expense_category.create":
       return {
         ...base,

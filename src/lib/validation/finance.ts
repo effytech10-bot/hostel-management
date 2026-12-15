@@ -55,3 +55,14 @@ export const transferSchema = z
       ctx.addIssue({ code: "custom", path: ["toAmount"], message: "Cannot be more than the amount sent" });
   });
 export type TransferInput = z.infer<typeof transferSchema>;
+
+/** Settings: a new expense category. */
+export const expenseCategorySchema = z.object({
+  name: z.string().trim().min(2, "Write the category name").max(60, "At most 60 characters"),
+});
+
+/** Settings: hide an expense category (or show it again). */
+export const expenseCategoryActiveSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  active: z.enum(["true", "false"]).transform((v) => v === "true"),
+});
