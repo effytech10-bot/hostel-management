@@ -559,6 +559,8 @@ export async function listFinanceEntries(actor: SessionUser, f: EntryFilters) {
 // ---------------------------------------------------------------------------
 
 const NO_CATEGORY = "No category";
+/** The expense category that money given back to students is counted in. */
+export const REFUND_CATEGORY = "Others Expense";
 
 export type StatementLine = {
   id: string;
@@ -574,7 +576,7 @@ export type StatementLine = {
 
 export type StatementSegment = {
   /** "expense" = an expense category; the others are money that left the business in another way. */
-  kind: "expense" | "stakeholder" | "refund";
+  kind: "expense" | "stakeholder";
   name: string;
   hint: string | null;
   entries: StatementLine[];
@@ -613,7 +615,7 @@ async function refundLines(orgId: string, period: Period): Promise<StatementLine
     id: r.id,
     date: r.date,
     voucherNo: "Refund",
-    title: `${r.studentName} (ID ${r.studentCode})`,
+    title: `Given back to student · ${r.studentName} (ID ${r.studentCode})`,
     note: r.note,
     buildingCode: r.buildingCode,
     paidFrom: r.paidFrom,
@@ -639,8 +641,8 @@ const sumLines = (rows: { amountPaisa: Paisa }[]) => rows.reduce((t, r) => t + r
 
 /**
  * Every taka that left the business in a month, segment by segment (like the hostel's cost sheets): each
- * expense category, then the money the stakeholders took, money given back to students, and money lost in
- * transfers. Transfers between cash, bKash and bank are not here (the money stays in the business), and
+ * expense category (money given back to students is in "Others Expense"), then the money the stakeholders
+ * took. Transfers between cash, bKash and bank are not here (the money stays in the business), and
  * cancelled entries are not counted.
  */
 export async function getExpenseStatement(actor: SessionUser, period: Period) {
@@ -666,17 +668,24 @@ export async function getExpenseStatement(actor: SessionUser, period: Period) {
     const k = nameOf(e).toLowerCase();
     prevBy.set(k, (prevBy.get(k) ?? 0) + e.amountPaisa);
   }
+  // Money given back to students is not a segment of its own: it is counted in "Others Expense".
+  const refundKey = REFUND_CATEGORY.toLowerCase();
+  prevBy.set(refundKey, (prevBy.get(refundKey) ?? 0) + sumLines(pRefunds));
 
   const names: string[] = [];
-  for (const n of [...offered, ...liveExpenses.map(nameOf)])
+  for (const n of [
+    ...offered,
+    ...liveExpenses.map(nameOf),
+    ...(refundRows.length || pRefunds.length ? [REFUND_CATEGORY] : []),
+  ])
     if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n);
   names.sort(compareCategories);
 
   const categories: StatementSegment[] = names.map((name) => {
-    const rows = liveExpenses
-      .filter((e) => nameOf(e).toLowerCase() === name.toLowerCase())
-      .map((e) => lineOf(e))
-      .sort(byDate);
+    const rows = [
+      ...liveExpenses.filter((e) => nameOf(e).toLowerCase() === name.toLowerCase()).map((e) => lineOf(e)),
+      ...(name.toLowerCase() === refundKey ? refundRows : []),
+    ].sort(byDate);
     return {
       kind: "expense",
       name,
@@ -712,8 +721,7 @@ export async function getExpenseStatement(actor: SessionUser, period: Period) {
       live(took).map((e) => lineOf(e, `${e.stakeholderName ?? "Stakeholder"}${e.title ? ` · ${e.title}` : ""}`)),
       live(pTook),
     ),
-    segment("refund", "Given back to students", "Advance and extra money paid back to students", refundRows, pRefunds),
-  ].filter((s) => s.kind === "stakeholder" || s.totalPaisa || s.prevPaisa);
+  ];
 
   const expenseTotalPaisa = sumLines(categories.map((c) => ({ amountPaisa: c.totalPaisa })));
   const expensePrevPaisa = sumLines(categories.map((c) => ({ amountPaisa: c.prevPaisa })));
@@ -731,7 +739,9 @@ export async function getExpenseStatement(actor: SessionUser, period: Period) {
     totalPaisa: expenseTotalPaisa + otherTotalPaisa,
     prevTotalPaisa: expensePrevPaisa + otherPrevPaisa,
     stakeholderPutBackPaisa: putBackPaisa,
-    count: liveExpenses.length,
+    count: liveExpenses.length + refundRows.length,
+    /** Money given back to students this month (inside "Others Expense"). */
+    givenBackPaisa: sumLines(refundRows),
     cancelled: expenses.length - liveExpenses.length + took.length - live(took).length,
   };
 }

@@ -6,7 +6,11 @@
 export const DEFAULT_EXPENSE_CATEGORIES: readonly { name: string; hint: string; sheet: 1 | 2 }[] = [
   { name: "Electricity", hint: "Electricity bill of each building", sheet: 1 },
   { name: "Market Expense", hint: "Bazar for the meals, day by day", sheet: 1 },
-  { name: "Others Expense", hint: "Guard, cleaning, Wi-Fi, gas, repairs, bonus, donation and other costs", sheet: 1 },
+  {
+    name: "Others Expense",
+    hint: "Guard, cleaning, Wi-Fi, gas, repairs, bonus, donation, money given back to students and other costs",
+    sheet: 1,
+  },
   { name: "Product Invest", hint: "Furniture, hardware and other things bought for the hostel", sheet: 1 },
   { name: "Building Rent", hint: "Rent paid to the building owners", sheet: 2 },
   { name: "Staff Salary", hint: "Staff salary and Eid bonus", sheet: 2 },

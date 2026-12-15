@@ -96,7 +96,7 @@ function SegmentCard({ s, lastMonth, extra }: { s: StatementSegment; lastMonth: 
           <TableHeader>
             <TableRow>
               <TableHead>Date</TableHead>
-              <TableHead>{s.kind === "stakeholder" ? "Who" : s.kind === "refund" ? "Student" : "What"}</TableHead>
+              <TableHead>{s.kind === "stakeholder" ? "Who" : "What"}</TableHead>
               <TableHead>Paid from</TableHead>
               <TableHead className="text-right">Amount</TableHead>
             </TableRow>
@@ -136,7 +136,8 @@ function SegmentCard({ s, lastMonth, extra }: { s: StatementSegment; lastMonth: 
 
 /**
  * Expenses → Expense statement: every taka that left the business in one month, segment by segment, like the
- * hostel's cost sheets: each expense category, then the stakeholders' money and refunds.
+ * hostel's cost sheets: each expense category (money given back to students is in Others Expense), then the
+ * stakeholders' money.
  */
 export async function ExpenseStatementPage({
   actor,
@@ -155,6 +156,7 @@ export async function ExpenseStatementPage({
   const unused = st.categories.filter((c) => c.count === 0);
   const usedOthers = st.others.filter((c) => c.count > 0);
   const stakeholders = st.others.find((o) => o.kind === "stakeholder");
+  const biggest = [...usedCategories].sort((a, b) => b.totalPaisa - a.totalPaisa)[0];
   const self = (p: Period) => `/admin/expenses/statement?month=${p}`;
   const upTo = st.asOf < periodEnd(period) ? ` (up to ${formatDate(st.asOf)})` : "";
   const putBack = st.stakeholderPutBackPaisa
@@ -231,9 +233,13 @@ export async function ExpenseStatementPage({
         />
         <KpiTile
           icon={Receipt}
-          label="Given back to students"
-          value={formatTaka(st.others.filter((o) => o.kind !== "stakeholder").reduce((t, o) => t + o.totalPaisa, 0))}
-          note="Advance and extra money paid back"
+          label="Biggest category"
+          value={biggest ? formatTaka(biggest.totalPaisa) : "—"}
+          note={
+            biggest
+              ? `${biggest.name}${st.givenBackPaisa && biggest.name === "Others Expense" ? " (with money given back)" : ""}`
+              : "Nothing spent yet"
+          }
         />
       </div>
 

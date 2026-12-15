@@ -119,7 +119,7 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       (`expense_category.create|hide|show`).
     - **Expense statement** (`/admin/expenses/statement?month=`, button on the Expenses page): every taka that
       left the business in the month, segment by segment like the cost sheets (owner: "how much went out"):
-      each expense category → Total expenses, then Stakeholders took and Given back to students (refunds) → Total money out. Summary with share and last month, then each segment's lines;
+      each expense category → Total expenses, then Stakeholders took → Total money out. Money given back to students (refunds) is not a segment of its own: it is lines in "Others Expense" (`REFUND_CATEGORY`, owner's request 15 Dec 2026); profit / balance sheet are unchanged (a refund pays back the student's own money). Summary with share and last month, then each segment's lines;
       Print / PDF and Excel (`/api/finance/expense-statement`, `expense-statement-xlsx.ts`). Transfers between
       cash, bKash and bank are not money out; cancelled entries are not counted. Demo: `scripts/demo-data.ts --phase categories` moved the
       demo's old category names to these heads.
