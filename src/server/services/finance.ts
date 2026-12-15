@@ -585,60 +585,184 @@ export async function listFinanceEntries(actor: SessionUser, f: EntryFilters) {
 
 const NO_CATEGORY = "No category";
 
+export type StatementLine = {
+  id: string;
+  date: DateString;
+  voucherNo: string;
+  title: string;
+  note: string | null;
+  buildingCode: string | null;
+  paidFrom: string;
+  byName: string | null;
+  amountPaisa: Paisa;
+};
+
+export type StatementSegment = {
+  /** "expense" = an expense category; the others are money that left the business in another way. */
+  kind: "expense" | "stakeholder" | "refund" | "waste";
+  name: string;
+  hint: string | null;
+  entries: StatementLine[];
+  count: number;
+  totalPaisa: Paisa;
+  prevPaisa: Paisa;
+};
+
+/** Money given back to students in a month (refunds are never cancelled). */
+async function refundLines(orgId: string, period: Period): Promise<StatementLine[]> {
+  const rows = await db()
+    .select({
+      id: refunds.id,
+      date: refunds.paidDate,
+      amountPaisa: refunds.amountPaisa,
+      note: refunds.note,
+      studentName: students.fullName,
+      studentCode: students.studentCode,
+      paidFrom: paymentAccounts.name,
+      buildingCode: buildings.code,
+      byName: memberships.fullName,
+    })
+    .from(refunds)
+    .innerJoin(students, eq(students.id, refunds.studentId))
+    .innerJoin(paymentAccounts, eq(paymentAccounts.id, refunds.accountId))
+    .leftJoin(buildings, eq(buildings.id, refunds.buildingId))
+    .leftJoin(memberships, eq(memberships.id, refunds.createdBy))
+    .where(
+      and(
+        eq(refunds.orgId, orgId),
+        gte(refunds.paidDate, periodStart(period)),
+        lte(refunds.paidDate, periodEnd(period)),
+      ),
+    );
+  return rows.map((r) => ({
+    id: r.id,
+    date: r.date,
+    voucherNo: "Refund",
+    title: `${r.studentName} (ID ${r.studentCode})`,
+    note: r.note,
+    buildingCode: r.buildingCode,
+    paidFrom: r.paidFrom,
+    byName: r.byName,
+    amountPaisa: r.amountPaisa,
+  }));
+}
+
+const lineOf = (e: Awaited<ReturnType<typeof listFinanceEntries>>[number], title = e.title): StatementLine => ({
+  id: e.id,
+  date: e.entryDate,
+  voucherNo: e.voucherNo,
+  title,
+  note: e.note,
+  buildingCode: e.buildingCode,
+  paidFrom: e.accountName,
+  byName: e.byName,
+  amountPaisa: e.amountPaisa,
+});
+const byDate = (a: StatementLine, b: StatementLine) =>
+  a.date.localeCompare(b.date) || a.voucherNo.localeCompare(b.voucherNo);
+const sumLines = (rows: { amountPaisa: Paisa }[]) => rows.reduce((t, r) => t + r.amountPaisa, 0);
+
+/**
+ * Every taka that left the business in a month, segment by segment (like the hostel's cost sheets): each
+ * expense category, then the money the stakeholders took, money given back to students, and money lost in
+ * transfers. Transfers between cash, bKash and bank are not here (the money stays in the business), and
+ * cancelled entries are not counted.
+ */
 export async function getExpenseStatement(actor: SessionUser, period: Period) {
   assertRole(actor, "admin");
-  const [entries, prevEntries, offered] = await Promise.all([
-    listFinanceEntries(actor, { period, kind: "expense" }),
-    listFinanceEntries(actor, { period: addMonths(period, -1), kind: "expense" }),
-    listExpenseCategories(actor),
-  ]);
-  const live = entries.filter((e) => !e.voidedAt);
+  const prevPeriod = addMonths(period, -1);
+  const entriesOf = (p: Period) =>
+    Promise.all([
+      listFinanceEntries(actor, { period: p, kind: "expense" }),
+      listFinanceEntries(actor, { period: p, kind: "stakeholder_withdraw" }),
+      listFinanceEntries(actor, { period: p, kind: "stakeholder_deposit" }),
+      listFinanceEntries(actor, { period: p, kind: "transfer_waste" }),
+      refundLines(actor.orgId, p),
+    ]);
+  const [[expenses, took, putBack, waste, refundRows], [pExpenses, pTook, , pWaste, pRefunds], offered] =
+    await Promise.all([entriesOf(period), entriesOf(prevPeriod), listExpenseCategories(actor)]);
+  const live = <T extends { voidedAt: unknown }>(rows: T[]) => rows.filter((e) => !e.voidedAt);
+  const liveExpenses = live(expenses);
   const nameOf = (e: { category: string | null }) => e.category ?? NO_CATEGORY;
   const prevBy = new Map<string, Paisa>();
-  for (const e of prevEntries) {
-    if (e.voidedAt) continue;
+  for (const e of live(pExpenses)) {
     const k = nameOf(e).toLowerCase();
     prevBy.set(k, (prevBy.get(k) ?? 0) + e.amountPaisa);
   }
 
   const names: string[] = [];
-  for (const n of [...offered, ...live.map(nameOf)])
+  for (const n of [...offered, ...liveExpenses.map(nameOf)])
     if (!names.some((x) => x.toLowerCase() === n.toLowerCase())) names.push(n);
   names.sort(compareCategories);
 
-  const categories = names.map((name) => {
-    const rows = live
+  const categories: StatementSegment[] = names.map((name) => {
+    const rows = liveExpenses
       .filter((e) => nameOf(e).toLowerCase() === name.toLowerCase())
-      .sort((a, b) => a.entryDate.localeCompare(b.entryDate) || a.voucherNo.localeCompare(b.voucherNo))
-      .map((e) => ({
-        id: e.id,
-        date: e.entryDate,
-        voucherNo: e.voucherNo,
-        title: e.title,
-        note: e.note,
-        buildingCode: e.buildingCode,
-        paidFrom: e.accountName,
-        byName: e.byName,
-        amountPaisa: e.amountPaisa,
-      }));
+      .map((e) => lineOf(e))
+      .sort(byDate);
     return {
+      kind: "expense",
       name,
       hint: defaultCategory(name)?.hint ?? null,
       entries: rows,
       count: rows.length,
-      totalPaisa: rows.reduce((t, r) => t + r.amountPaisa, 0),
+      totalPaisa: sumLines(rows),
       prevPaisa: prevBy.get(name.toLowerCase()) ?? 0,
     };
   });
+
+  const segment = (
+    kind: StatementSegment["kind"],
+    name: string,
+    hint: string,
+    rows: StatementLine[],
+    prev: { amountPaisa: Paisa }[],
+  ): StatementSegment => ({
+    kind,
+    name,
+    hint,
+    entries: rows.sort(byDate),
+    count: rows.length,
+    totalPaisa: sumLines(rows),
+    prevPaisa: sumLines(prev),
+  });
+  const putBackPaisa = sumLines(live(putBack));
+  const others = [
+    segment(
+      "stakeholder",
+      "Stakeholders took",
+      "Money the stakeholders took out of the business",
+      live(took).map((e) => lineOf(e, `${e.stakeholderName ?? "Stakeholder"}${e.title ? ` · ${e.title}` : ""}`)),
+      live(pTook),
+    ),
+    segment("refund", "Given back to students", "Advance and extra money paid back to students", refundRows, pRefunds),
+    segment(
+      "waste",
+      "Lost in transfers",
+      "bKash / cash-out charges (Waste)",
+      live(waste).map((e) => lineOf(e)),
+      live(pWaste),
+    ),
+  ].filter((s) => s.kind === "stakeholder" || s.totalPaisa || s.prevPaisa);
+
+  const expenseTotalPaisa = sumLines(categories.map((c) => ({ amountPaisa: c.totalPaisa })));
+  const expensePrevPaisa = sumLines(categories.map((c) => ({ amountPaisa: c.prevPaisa })));
+  const otherTotalPaisa = sumLines(others.map((c) => ({ amountPaisa: c.totalPaisa })));
+  const otherPrevPaisa = sumLines(others.map((c) => ({ amountPaisa: c.prevPaisa })));
   const today = dhakaDate();
   return {
     period,
     asOf: periodEnd(period) < today ? periodEnd(period) : today,
     categories,
-    totalPaisa: categories.reduce((t, c) => t + c.totalPaisa, 0),
-    prevTotalPaisa: categories.reduce((t, c) => t + c.prevPaisa, 0),
-    count: live.length,
-    cancelled: entries.length - live.length,
+    others,
+    expenseTotalPaisa,
+    expensePrevPaisa,
+    /** Everything that left the business this month. */
+    totalPaisa: expenseTotalPaisa + otherTotalPaisa,
+    prevTotalPaisa: expensePrevPaisa + otherPrevPaisa,
+    stakeholderPutBackPaisa: putBackPaisa,
+    count: liveExpenses.length,
+    cancelled: expenses.length - liveExpenses.length + took.length - live(took).length,
   };
 }
 export type ExpenseStatement = Awaited<ReturnType<typeof getExpenseStatement>>;

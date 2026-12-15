@@ -117,10 +117,12 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       request). They are offered before they are used (saved on first use); Settings → Expense categories is
       kept plain on request: only the names with Show / Hide, and a box to add one
       (`expense_category.create|hide|show`).
-    - **Expense statement** (`/admin/expenses/statement?month=`, button on the Expenses page): the whole month
-      category by category like the cost sheets (summary with share and last month, then each category's lines
-      and total), Print / PDF and Excel (`/api/finance/expense-statement`, `expense-statement-xlsx.ts`).
-      Only expenses; cancelled ones are not counted. Demo: `scripts/demo-data.ts --phase categories` moved the
+    - **Expense statement** (`/admin/expenses/statement?month=`, button on the Expenses page): every taka that
+      left the business in the month, segment by segment like the cost sheets (owner: "how much went out"):
+      each expense category → Total expenses, then Stakeholders took, Given back to students (refunds) and Lost
+      in transfers (Waste) → Total money out. Summary with share and last month, then each segment's lines;
+      Print / PDF and Excel (`/api/finance/expense-statement`, `expense-statement-xlsx.ts`). Transfers between
+      cash, bKash and bank are not money out; cancelled entries are not counted. Demo: `scripts/demo-data.ts --phase categories` moved the
       demo's old category names to these heads.
     - **Stakeholders** (14 Dec 2026, migration 0015, applied on live): `stakeholders` table (name, `share_bp` basis
       points, `sort_order`); Settings → Stakeholders saves the whole list, the last one is always 100% minus the
