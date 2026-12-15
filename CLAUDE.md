@@ -224,6 +224,11 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     money paid ahead covers (gold, "no token yet") at the current rent and meal deposit.
     Known gap: the dues report and dashboard still use the net balance, so a student with rent due and meal
     extra counts as not owing.
+22. **Reports: "New this month" and "Left this month"** (15 Dec 2026, `r=joined` / `r=left`,
+    `services/student-movement.ts`, `components/reports/movement-report.tsx`, CSV too). New = admission date in
+    the month, with the seat they took, study, admission bill and what is paid on it. Left = last day in the
+    month, with days stayed, the leave token (final settlement), refunds since, and what is still open now.
+    Cashiers see only their buildings (by the seat taken / left).
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.

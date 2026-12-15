@@ -2,7 +2,7 @@ import { addMonths, currentPeriod, dhakaDate, isValidDate, isValidPeriod, period
 
 /** Query-string parsing shared by the report pages and the CSV download, so both show the same numbers. */
 
-export const REPORTS = ["dues", "collections", "meals", "month", "audit"] as const;
+export const REPORTS = ["dues", "collections", "meals", "month", "joined", "left", "audit"] as const;
 export type ReportName = (typeof REPORTS)[number];
 
 type SP = Record<string, string | string[] | undefined>;

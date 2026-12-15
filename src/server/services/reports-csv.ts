@@ -8,6 +8,7 @@ import { sentenceText } from "@/server/domain/audit-text";
 import { listAuditEntries } from "./audit";
 import { listCollections } from "./payments";
 import { balanceReport, BILLED_HEADS, mealSettlementReport, monthReport } from "./reports";
+import { studentMovementReport } from "./student-movement";
 
 /** Taka with 2 decimals and no thousands separator, so Excel reads it as a number. */
 const tk = (paisa: number) => (paisa / 100).toFixed(2);
@@ -120,6 +121,80 @@ export async function reportCsv(actor: SessionUser, p: ReportParams): Promise<{ 
             tk(r.amountPaisa),
             r.receivedByName ?? "",
             r.voidedAt ? "VOID" : "",
+          ]),
+        ],
+      };
+    }
+    case "joined": {
+      const { rows } = await studentMovementReport(actor, "joined", p.month, p.building);
+      return {
+        filename: `new-students-${p.month}`,
+        rows: [
+          [
+            "Student ID",
+            "Name",
+            "Phone",
+            "Admitted",
+            "Building",
+            "Room-Seat",
+            "Rent / month",
+            "School / college / university",
+            "HSC batch",
+            "Admission token",
+            "Admission bill",
+            "Paid on it",
+            "Status now",
+          ],
+          ...rows.map((r) => [
+            r.studentCode,
+            r.fullName,
+            r.phone,
+            r.admissionDate,
+            r.buildingCode,
+            r.seatText,
+            tk(r.rentPaisa),
+            r.institute ?? "",
+            r.hscBatch ?? "",
+            r.token?.code ?? "",
+            tk(r.token?.totalPaisa ?? 0),
+            tk(r.token?.paidPaisa ?? 0),
+            r.status === "active" ? "Active" : `Left ${r.leftDate ?? ""}`,
+          ]),
+        ],
+      };
+    }
+    case "left": {
+      const { rows } = await studentMovementReport(actor, "left", p.month, p.building);
+      return {
+        filename: `left-students-${p.month}`,
+        rows: [
+          [
+            "Student ID",
+            "Name",
+            "Phone",
+            "Admitted",
+            "Last day",
+            "Days stayed",
+            "Building",
+            "Room-Seat",
+            "Leave token",
+            "Final settlement (+ student pays / - hostel gives back)",
+            "Given back",
+            "Still open (+ to collect / - to give back)",
+          ],
+          ...rows.map((r) => [
+            r.studentCode,
+            r.fullName,
+            r.phone,
+            r.admissionDate,
+            r.leftDate ?? "",
+            r.stayedDays === null ? "" : String(r.stayedDays),
+            r.buildingCode,
+            r.seatText,
+            r.token?.code ?? "",
+            tk(r.token?.totalPaisa ?? 0),
+            tk(r.givenBackPaisa),
+            tk(r.balancePaisa),
           ]),
         ],
       };

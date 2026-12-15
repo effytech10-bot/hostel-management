@@ -39,6 +39,7 @@ import {
 } from "@/server/services/reports";
 import { listStudentFacets } from "@/server/services/students";
 import { AuditReport } from "./audit-report";
+import { MovementReport } from "./movement-report";
 
 type SP = Record<string, string | string[] | undefined>;
 
@@ -47,6 +48,8 @@ const TABS: { r: ReportName; label: string; adminOnly?: boolean }[] = [
   { r: "collections", label: "Collections" },
   { r: "meals", label: "Meal settlement" },
   { r: "month", label: "Month summary" },
+  { r: "joined", label: "New this month" },
+  { r: "left", label: "Left this month" },
   { r: "audit", label: "কে কী করেছে (Audit log)", adminOnly: true },
 ];
 
@@ -86,6 +89,33 @@ export async function ReportsPage({
       {r === "collections" && <CollectionsReport actor={actor} area={area} p={params} buildings={buildingList} />}
       {r === "meals" && <MealsReport actor={actor} area={area} p={params} buildings={buildingList} />}
       {r === "month" && <MonthReport actor={actor} area={area} p={params} />}
+      {(r === "joined" || r === "left") && (
+        <MovementReport
+          actor={actor}
+          area={area}
+          kind={r}
+          month={params.month}
+          buildingId={params.building}
+          filters={
+            <FilterBar r={r}>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="month" className="text-ink-2 text-[12.5px] font-semibold">
+                  Month
+                </Label>
+                <Input
+                  id="month"
+                  type="month"
+                  name="month"
+                  defaultValue={params.month}
+                  className="h-9 w-auto text-[13.5px]"
+                />
+              </div>
+              <BuildingSelect buildings={buildingList} value={params.building} />
+            </FilterBar>
+          }
+          csv={<CsvButton p={params} extra={{ month: params.month, building: params.building }} />}
+        />
+      )}
       {r === "audit" && actor.role === "admin" && <AuditReport actor={actor} area={area} p={params} />}
     </>
   );
