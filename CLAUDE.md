@@ -212,6 +212,18 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     One monthly/admission token per student per month is still unique; the leave token has its own unique index.
     Students who left before this got one from `scripts/leave-tokens.ts --org <slug> --apply`
     (`createMissingLeaveToken`, audit `token.leave` with `backfilled`); demo: 3, real hostel: none had left.
+21. **Extra money stays in its own account + new student profile** (15 Dec 2026, owner's request). Rent extra
+    (the `credit` head) pays only rent/advance, meal extra only meal, service extra only service: the token run
+    nets with `netCredits(..., sameAccount)` and `keepExtraInItsAccount` caps the token's "Extra paid" /
+    "Meal extra paid" lines to that account's charges (detail "৳X kept for next months"), so the token total is
+    what is really left to pay. Payments and the paper token format are unchanged; the leave settlement still
+    nets everything. The student page (`student-profile.tsx`) has an identity card, four money tiles (Due now,
+    Paid ahead / To give back, Rent paid up to, Advance held), tabs Overview / Payments & bills / Profile /
+    Manage (`?tab=`), and "Month by month" (`domain/month-status.ts`, `getStudentMoney().months`): each month's
+    rent, meal (deposit ± settlement) and service billed vs paid, oldest first, plus the next months that
+    money paid ahead covers (gold, "no token yet") at the current rent and meal deposit.
+    Known gap: the dues report and dashboard still use the net balance, so a student with rent due and meal
+    extra counts as not owing.
 
 Removed on purpose: the separate baburchi bill (the column still exists in `billing_rates`, the form sends 0)
 and the "service charge this month" switch. Do not re-add them.

@@ -257,6 +257,8 @@ export function allocatePayment(
 export function netCredits(
   balances: Partial<Record<LedgerHead, Paisa>>,
   order: readonly LedgerHead[] = DEFAULT_ALLOCATION_ORDER,
+  /** Which credit may pay which due (default: any). Tokens keep extra money inside its own account. */
+  canUse: (fromHead: LedgerHead, toHead: LedgerHead) => boolean = () => true,
 ): { fromHead: LedgerHead; toHead: LedgerHead; amountPaisa: Paisa }[] {
   // Plain extra money ("credit") is used first, then credit sitting in other heads (e.g. meal under-use).
   const creditOrder: LedgerHead[] = ["credit", ...LEDGER_HEADS.filter((h) => h !== "credit")];
@@ -268,7 +270,7 @@ export function netCredits(
   for (const due of dues) {
     for (const credit of credits) {
       if (due.left === 0) break;
-      if (credit.left === 0 || credit.head === due.head) continue;
+      if (credit.left === 0 || credit.head === due.head || !canUse(credit.head, due.head)) continue;
       const amount = Math.min(due.left, credit.left);
       transfers.push({ fromHead: credit.head, toHead: due.head, amountPaisa: amount });
       due.left -= amount;

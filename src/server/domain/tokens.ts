@@ -14,6 +14,7 @@
 import { addMonths, periodEnd, periodOf, type DateString, type Period } from "@/lib/dates";
 import type { Paisa } from "@/lib/money";
 import { advanceAmount, type LedgerHead } from "./billing";
+import { fundOfHead, type Fund } from "./finance";
 
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -143,6 +144,36 @@ export function admissionDrafts(input: {
     },
   ];
   return { period, lines: lines.filter((l) => l.amountPaisa > 0) };
+}
+
+/** Extra money pays only its own account's dues: rent extra → rent (and advance), meal extra → meal, service → service. */
+export const sameAccount = (fromHead: LedgerHead, toHead: LedgerHead) => fundOfHead(fromHead) === fundOfHead(toHead);
+
+/**
+ * Extra money stays in its own account. If an account's credit lines (Extra paid, Meal extra paid, a negative
+ * pre meal) are more than that account's charges on this token, the rest is not used here: the line shows only
+ * what this token uses, and says how much is kept for the next months. The total is then what is really left to
+ * pay (it never goes below 0 for one account while another account has a due).
+ */
+export function keepExtraInItsAccount(
+  current: readonly TokenLineDraft[],
+  due: readonly TokenLineDraft[],
+): TokenLineDraft[] {
+  const out = due.map((l) => ({ ...l }));
+  for (const fund of ["rent", "meal", "service"] as Fund[]) {
+    const inFund = (l: TokenLineDraft) => fundOfHead(l.head) === fund;
+    let excess = -[...current, ...out].filter(inFund).reduce((s, l) => s + l.amountPaisa, 0);
+    // The plain "extra paid" lines come last, so they are kept back first.
+    for (const l of [...out].reverse()) {
+      if (excess <= 0) break;
+      if (!inFund(l) || l.amountPaisa >= 0) continue;
+      const keep = Math.min(excess, -l.amountPaisa);
+      l.amountPaisa += keep;
+      excess -= keep;
+      l.detail = [l.detail, `${taka(keep)} kept for next months`].filter(Boolean).join(" · ");
+    }
+  }
+  return out;
 }
 
 export const totalOf = (lines: readonly TokenLineDraft[]) => lines.reduce((s, l) => s + l.amountPaisa, 0);

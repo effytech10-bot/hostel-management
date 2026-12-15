@@ -25,12 +25,14 @@ import {
 } from "@/server/db/schema";
 import { type Allocation, type LedgerHead } from "@/server/domain/billing";
 import { allocateByFund, fundDues, splitPayment, sumFunds, type FundAmounts } from "@/server/domain/finance";
+import { monthBreakdown } from "@/server/domain/month-status";
 import { AppError } from "@/server/errors";
 import { accessibleBuildingIds } from "./buildings";
 import { postLedger, studentAccount } from "./ledger";
 import { getPaymentOrder } from "./org-settings";
 import { assertPeriodOpen } from "./periods";
 import { advanceHeld, listStudentRefunds } from "./leave";
+import { getEffectiveRates } from "./rates";
 import { latestTokens } from "./token-engine";
 
 // ---------------------------------------------------------------------------
@@ -181,6 +183,41 @@ export async function getStudentMoney(actor: SessionUser, studentId: string) {
     payments: paymentRows,
     refunds: refundRows,
     advanceHeldPaisa: studentRow.status === "active" ? advanceHeld(account.lines) : 0,
+    months: await studentMonths(actor.orgId, student.id, studentRow.status === "active", account.lines),
+  };
+}
+
+/**
+ * Month by month for the profile: what each month billed and paid, and the next months that money paid ahead
+ * covers (at the current seat's rent and the next month's meal deposit).
+ */
+async function studentMonths(
+  orgId: string,
+  studentId: string,
+  active: boolean,
+  lines: Parameters<typeof monthBreakdown>[0],
+) {
+  const latest = (await latestTokens(db(), [studentId])).get(studentId);
+  const nextPeriod = active && latest && latest.kind !== "leave" ? addMonths(latest.period, 1) : null;
+  let rentPaisa = 0;
+  let mealDepositPaisa = 0;
+  if (nextPeriod) {
+    const [[seat], rates] = await Promise.all([
+      db()
+        .select({ rentPaisa: seatAssignments.rentPaisa })
+        .from(seatAssignments)
+        .where(and(eq(seatAssignments.studentId, studentId), sql`${seatAssignments.endDate} is null`))
+        .limit(1),
+      getEffectiveRates(db(), orgId, nextPeriod),
+    ]);
+    rentPaisa = seat?.rentPaisa ?? 0;
+    mealDepositPaisa = rates?.rates.mealDepositPaisa ?? 0;
+  }
+  return {
+    nextPeriod,
+    rentPaisa,
+    mealDepositPaisa,
+    ...monthBreakdown(lines, { nextPeriod, rates: { rentPaisa, mealDepositPaisa } }),
   };
 }
 

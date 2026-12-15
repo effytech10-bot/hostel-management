@@ -1,4 +1,4 @@
-import { ExternalLink, MessageCircle, UtensilsCrossed } from "lucide-react";
+import { ExternalLink, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
 import { Select } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { TabsNav } from "@/components/ui/tabs-nav";
 import { formatTaka } from "@/lib/money";
 import type { SessionUser } from "@/server/auth/session";
 import { AppError } from "@/server/errors";
@@ -34,6 +35,7 @@ import { AdmissionForm } from "./admission-form";
 import type { SeatOption } from "./seat-picker";
 import { DistrictUpazilaPicker } from "./district-upazila";
 import { EditProfileForm, ResetStudentPasswordForm, TransferForm } from "./student-forms";
+import { AccountsCard, DetailGroups, MonthByMonthCard, MoneyTiles, ProfileIdentity } from "./student-profile";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -309,10 +311,12 @@ export async function StudentDetailPage({
   actor,
   basePath,
   studentId,
+  tab: tabParam,
 }: {
   actor: SessionUser;
   basePath: string;
   studentId: string;
+  tab?: string;
 }) {
   if (!UUID_RE.test(studentId)) notFound();
   let detail;
@@ -323,11 +327,12 @@ export async function StudentDetailPage({
     throw e;
   }
   const { student, current, history, photoUrl } = detail;
+  const tab = (["overview", "payments", "profile", "manage"] as const).find((t) => t === tabParam) ?? "overview";
 
   const [freeSeats, money, facets] = await Promise.all([
-    listAvailableSeats(actor),
+    tab === "manage" ? listAvailableSeats(actor) : Promise.resolve([]),
     getStudentMoney(actor, student.id),
-    listStudentFacets(actor),
+    tab === "profile" ? listStudentFacets(actor) : Promise.resolve(null),
   ]);
   const [studentTokens, accounts] = await Promise.all([
     listStudentTokens(actor, student.id),
@@ -354,26 +359,30 @@ export async function StudentDetailPage({
     : freeSeats;
 
   const latestToken = studentTokens[0];
+  const here = `${basePath}/${student.id}`;
+  const active = student.status === "active";
+  const tabs = [
+    { key: "overview", label: "Overview" },
+    { key: "payments", label: `Payments & bills` },
+    { key: "profile", label: "Profile" },
+    { key: "manage", label: "Manage" },
+  ].map((t) => ({ ...t, href: t.key === "overview" ? here : `${here}?tab=${t.key}`, active: t.key === tab }));
 
   return (
     <>
-      <p className="mb-2 text-sm">
-        <Link href={basePath} className="text-muted-foreground hover:text-ink hover:underline">
-          ← Students
-        </Link>
-      </p>
-
       <PageHeader
         title={student.fullName}
         description={`ID ${student.studentCode} · ${student.phone}${current ? ` · ${current.buildingCode} · Room ${current.roomNumber}-${current.seatLabel}` : ""}${student.hscBatch ? ` · HSC ${student.hscBatch}` : ""}`}
       >
         {latestToken?.code && actor.role !== "student" && (
           <Button asChild>
-            <Link href={`${tokensPath}/${latestToken.code}`}>Take payment</Link>
+            <Link href={`${tokensPath}/${latestToken.code}`}>
+              {latestToken.kind === "leave" ? "Open leave token" : "Take payment"}
+            </Link>
           </Button>
         )}
         <Button asChild variant="outline">
-          <Link href={`${basePath}/${student.id}/meals`}>
+          <Link href={`${here}/meals`}>
             <UtensilsCrossed className="size-4" />
             Meals
           </Link>
@@ -383,351 +392,387 @@ export async function StudentDetailPage({
         </Button>
       </PageHeader>
 
-      <div className="mb-6 flex flex-wrap items-center gap-4">
-        <div className="bg-surface-2 border-line shadow-card flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[12px] border">
-          {photoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photoUrl} alt={student.fullName} className="size-full object-cover" />
-          ) : (
-            <div className="bg-student grid size-full place-items-center text-xl font-bold text-white select-none">
-              {student.fullName.slice(0, 1).toUpperCase()}
-            </div>
-          )}
+      <ProfileIdentity
+        student={student}
+        photoUrl={photoUrl}
+        seat={
+          current
+            ? {
+                buildingCode: current.buildingCode,
+                roomNumber: current.roomNumber,
+                seatLabel: current.seatLabel,
+                rentPaisa: current.rentPaisa,
+              }
+            : null
+        }
+      />
+
+      <MoneyTiles
+        months={money.months}
+        advanceDuePaisa={Math.max(0, money.balances.advance ?? 0)}
+        advanceHeldPaisa={money.advanceHeldPaisa}
+        giveBackPaisa={active ? null : Math.max(0, -money.totalPaisa)}
+      />
+
+      <TabsNav items={tabs} className="mb-6" />
+
+      {tab === "overview" && (
+        <div className="grid gap-6 xl:grid-cols-3">
+          <div className="min-w-0 xl:col-span-2">
+            <MonthByMonthCard months={money.months} left={!active} />
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            <LatestTokenCard tokens={studentTokens} tokensPath={tokensPath} canPay={actor.role !== "student"} />
+            <AccountsCard months={money.months} left={!active} />
+          </div>
         </div>
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-ink text-xl font-bold">{student.fullName}</h2>
-            <Badge variant={student.status === "active" ? "success" : "secondary"}>
-              {student.status === "active" ? "Active" : `Left on ${student.leftDate}`}
-            </Badge>
-            {current && (
-              <Badge variant="outline">
-                {current.buildingCode} · {current.roomNumber}-{current.seatLabel} · {formatTaka(current.rentPaisa)}
-                /month
-              </Badge>
+      )}
+
+      {tab === "payments" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-6">
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Payments & receipts</CardTitle>
+                  <CardDescription>Every payment recorded for this student, and money given back.</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <PaymentHistory payments={money.payments} refunds={money.refunds} />
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Balance by type</CardTitle>
+                  <CardDescription>The ledger as it stands: + owed, credit = paid ahead.</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <AccountSummary
+                  balances={money.balances}
+                  dues={money.dues}
+                  totalPaisa={money.totalPaisa}
+                  advanceHeldPaisa={money.advanceHeldPaisa}
+                />
+              </CardContent>
+            </Card>
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Bills (tokens)</CardTitle>
+                  <CardDescription>Every monthly token, the admission bill and the leave token.</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <TokenHistory tokens={studentTokens} tokensPath={tokensPath} />
+              </CardContent>
+            </Card>
+            {studentTokens.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <div>
+                    <CardTitle>Paid and not paid on each token</CardTitle>
+                    <CardDescription>
+                      Blue = paid on it. Orange = not paid: it moved to the next token, or is still due on the newest
+                      one.
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <Columns
+                    label="Paid and not paid on each token"
+                    width={380}
+                    maxBar={30}
+                    height={190}
+                    series={[
+                      { label: "Paid", color: CHART.in },
+                      { label: "Not paid", color: CHART.owed },
+                    ]}
+                    tick={compact}
+                    cols={studentTokens
+                      .filter((t) => t.kind !== "leave")
+                      .slice(0, 12)
+                      .reverse()
+                      .map((t, i, list) => {
+                        const latest = i === list.length - 1 && studentTokens[0]?.kind !== "leave";
+                        const left = latest ? t.remainingPaisa : Math.max(0, t.totalPaisa - t.paidHerePaisa);
+                        return {
+                          key: t.id,
+                          tick: t.kind === "admission" ? `${shortMonth(t.period)}*` : shortMonth(t.period),
+                          title: `${shortMonth(t.period)}${t.kind === "admission" ? " admission" : ""} token: bill ${formatTaka(t.totalPaisa)} · paid ${formatTaka(t.paidHerePaisa)} · ${
+                            left > 0
+                              ? `not paid ${formatTaka(left)}${latest ? " (still due)" : " (moved to the next token)"}`
+                              : "nothing left"
+                          }`,
+                          values: [t.paidHerePaisa, left],
+                        };
+                      })}
+                  />
+                  {studentTokens.some((t) => t.kind === "admission") && (
+                    <p className="text-muted mt-1 text-[11.5px]">* admission bill</p>
+                  )}
+                </CardContent>
+              </Card>
             )}
           </div>
-          <p className="text-muted-foreground mt-0.5 font-mono text-xs">
-            ID {student.studentCode} · {student.phone}
-            {student.admissionDate && ` · Admitted ${student.admissionDate}`}
-          </p>
         </div>
-      </div>
+      )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Left Column: Account, Balance & Tokens */}
+      {tab === "profile" && (
         <div className="flex flex-col gap-6">
-          <LatestTokenCard tokens={studentTokens} tokensPath={tokensPath} canPay={actor.role !== "student"} />
-
           <Card>
             <CardHeader>
-              <div>
-                <CardTitle>Account balance</CardTitle>
-                <CardDescription>
-                  What the student owes or has extra, by type. The newest token shows the same.
-                </CardDescription>
-              </div>
+              <CardTitle>Details</CardTitle>
             </CardHeader>
             <CardContent>
-              <AccountSummary
-                balances={money.balances}
-                dues={money.dues}
-                totalPaisa={money.totalPaisa}
-                advanceHeldPaisa={money.advanceHeldPaisa}
+              <DetailGroups
+                groups={[
+                  {
+                    title: "Contact",
+                    items: [
+                      [
+                        "Phone (login)",
+                        <span key="p" className="font-mono">
+                          {student.phone}
+                        </span>,
+                      ],
+                      [
+                        "WhatsApp",
+                        student.whatsapp ? (
+                          <span key="w" className="font-mono">
+                            {student.whatsapp}
+                          </span>
+                        ) : null,
+                      ],
+                      [
+                        "Facebook",
+                        student.facebookUrl ? (
+                          <a
+                            key="f"
+                            href={student.facebookUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-brand inline-flex max-w-full items-center gap-1 hover:underline"
+                          >
+                            <span className="truncate">
+                              {student.facebookUrl.replace(/^https:\/\/facebook\.com\//, "")}
+                            </span>
+                            <ExternalLink className="size-3.5 shrink-0" />
+                          </a>
+                        ) : null,
+                      ],
+                      ["Father / guardian", student.fatherName],
+                      [
+                        "Guardian phone",
+                        student.guardianPhone ? (
+                          <span key="g" className="font-mono">
+                            {student.guardianPhone}
+                          </span>
+                        ) : null,
+                      ],
+                    ],
+                  },
+                  {
+                    title: "Study",
+                    items: [
+                      ["School", student.school],
+                      ["College", student.college],
+                      ["University", student.university],
+                      ["HSC batch", student.hscBatch],
+                      [
+                        "Class / group / roll",
+                        [student.classYear, student.group, student.roll].filter(Boolean).join(" · "),
+                      ],
+                    ],
+                  },
+                  {
+                    title: "Home",
+                    items: [
+                      ["District", student.homeDistrict],
+                      ["Upazila", student.upazila],
+                      ["Permanent address", student.permanentAddress],
+                    ],
+                  },
+                  {
+                    title: "Hostel",
+                    items: [
+                      [
+                        "Student ID",
+                        <span key="i" className="font-mono">
+                          {student.studentCode}
+                        </span>,
+                      ],
+                      ["Admission date", student.admissionDate],
+                      [
+                        "Seat",
+                        current ? `${current.buildingCode} · Room ${current.roomNumber}-${current.seatLabel}` : null,
+                      ],
+                      ["Rent", current ? `${formatTaka(current.rentPaisa)} / month` : null],
+                      ...(student.notes ? ([["Notes", student.notes]] as [string, React.ReactNode][]) : []),
+                    ],
+                  },
+                ]}
               />
             </CardContent>
           </Card>
 
-          {studentTokens.length > 0 && (
+          <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <div>
-                  <CardTitle>Paid and not paid, month by month</CardTitle>
-                  <CardDescription>
-                    Each column is one token (bill). Blue = paid on it. Orange = not paid: it moved to the next token,
-                    or is still due on the newest one.
-                  </CardDescription>
-                </div>
+                <CardTitle>Edit profile</CardTitle>
               </CardHeader>
               <CardContent>
-                <Columns
-                  label="Paid and not paid on each token"
-                  width={380}
-                  maxBar={30}
-                  height={190}
-                  series={[
-                    { label: "Paid", color: CHART.in },
-                    { label: "Not paid", color: CHART.owed },
-                  ]}
-                  tick={compact}
-                  cols={studentTokens
-                    .slice(0, 12)
-                    .reverse()
-                    .map((t, i, list) => {
-                      const latest = i === list.length - 1;
-                      const left = latest ? t.remainingPaisa : Math.max(0, t.totalPaisa - t.paidHerePaisa);
-                      return {
-                        key: t.id,
-                        tick: t.kind === "admission" ? `${shortMonth(t.period)}*` : shortMonth(t.period),
-                        title: `${shortMonth(t.period)}${t.kind === "admission" ? " admission" : ""} token: bill ${formatTaka(t.totalPaisa)} · paid ${formatTaka(t.paidHerePaisa)} · ${
-                          left > 0
-                            ? `not paid ${formatTaka(left)}${latest ? " (still due)" : " (moved to the next token)"}`
-                            : "nothing left"
-                        }`,
-                        values: [t.paidHerePaisa, left],
-                      };
-                    })}
-                />
-                {studentTokens.some((t) => t.kind === "admission") && (
-                  <p className="text-muted mt-1 text-[11.5px]">* admission bill</p>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Bills (tokens)</CardTitle>
-              <CardDescription>Every monthly token, the admission bill and the leave token.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <TokenHistory tokens={studentTokens} tokensPath={tokensPath} />
-            </CardContent>
-          </Card>
-
-          {actor.role === "admin" && student.status === "active" && current && (
-            <EarlyTokenCard actor={actor} studentId={student.id} tokensPath={tokensPath} />
-          )}
-
-          {actor.role === "admin" && money.totalPaisa < 0 && accountOptions.length > 0 && (
-            <Card>
-              <CardHeader>
-                <div>
-                  <CardTitle>Pay money back (admin)</CardTitle>
-                  <CardDescription>
-                    The hostel owes this student {formatTaka(-money.totalPaisa)}. Record it here when it is paid.
-                  </CardDescription>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <RefundForm studentId={student.id} maxPaisa={-money.totalPaisa} accounts={accountOptions} />
-              </CardContent>
-            </Card>
-          )}
-
-          {actor.role === "admin" && student.status === "active" && current && (
-            <Card>
-              <CardHeader>
-                <div>
-                  <CardTitle>Student leaving (admin)</CardTitle>
-                  <CardDescription>Settles meals, returns advance against dues, and frees the seat.</CardDescription>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <LeaveForm studentId={student.id} accounts={accountOptions} />
-              </CardContent>
-            </Card>
-          )}
-
-          {actor.role === "admin" && (
-            <Card>
-              <CardHeader>
-                <div>
-                  <CardTitle>Adjust account (admin)</CardTitle>
-                  <CardDescription>Opening balance from old records, an extra charge, or a waiver.</CardDescription>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <AdjustmentForm studentId={student.id} />
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        {/* Right Column: Profile, Payments, Login & Seat Changes */}
-        <div className="flex flex-col gap-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Profile</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="kv">
-                <dt>Phone (login)</dt>
-                <dd className="font-mono">{student.phone}</dd>
-                <dt>Father / guardian</dt>
-                <dd>{student.fatherName || "—"}</dd>
-                <dt>Guardian phone</dt>
-                <dd className="font-mono">{student.guardianPhone || "—"}</dd>
-                <dt>WhatsApp</dt>
-                <dd>
-                  {student.whatsapp ? (
-                    <a
-                      href={whatsappLink(student.whatsapp)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-brand inline-flex items-center gap-1 font-mono hover:underline"
-                    >
-                      <MessageCircle className="size-3.5" />
-                      {student.whatsapp}
-                    </a>
-                  ) : (
-                    "—"
-                  )}
-                </dd>
-                <dt>Facebook</dt>
-                <dd className="min-w-0">
-                  {student.facebookUrl ? (
-                    <a
-                      href={student.facebookUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-brand inline-flex max-w-full items-center gap-1 hover:underline"
-                    >
-                      <span className="truncate">{student.facebookUrl.replace(/^https:\/\/facebook\.com\//, "")}</span>
-                      <ExternalLink className="size-3.5 shrink-0" />
-                    </a>
-                  ) : (
-                    "—"
-                  )}
-                </dd>
-                <dt>Home</dt>
-                <dd>{[student.upazila, student.homeDistrict].filter(Boolean).join(", ") || "—"}</dd>
-                <dt>School</dt>
-                <dd>{student.school || "—"}</dd>
-                <dt>College</dt>
-                <dd>{student.college || "—"}</dd>
-                <dt>University</dt>
-                <dd>{student.university || "—"}</dd>
-                <dt>HSC batch</dt>
-                <dd>{student.hscBatch || "—"}</dd>
-                <dt>Class / group / roll</dt>
-                <dd>{[student.classYear, student.group, student.roll].filter(Boolean).join(" · ") || "—"}</dd>
-                <dt>Admission date</dt>
-                <dd>{student.admissionDate || "—"}</dd>
-                <dt>Permanent address</dt>
-                <dd>{student.permanentAddress || "—"}</dd>
-                {student.notes && (
-                  <>
-                    <dt>Notes</dt>
-                    <dd>{student.notes}</dd>
-                  </>
-                )}
-              </dl>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Payments & receipts</CardTitle>
-              <CardDescription>Every payment recorded for this student.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <PaymentHistory payments={money.payments} refunds={money.refunds} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>Login password</CardTitle>
-                <CardDescription>
-                  Logs in with phone {student.phone} or ID {student.studentCode}.
-                </CardDescription>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <ResetStudentPasswordForm studentId={student.id} />
-            </CardContent>
-          </Card>
-
-          {student.status === "active" && current && (
-            <Card>
-              <CardHeader>
-                <div>
-                  <CardTitle>Change seat or rent</CardTitle>
-                  <CardDescription>Pick a new seat, or keep the current seat and change the rent.</CardDescription>
-                </div>
-              </CardHeader>
-              <CardContent>
-                <TransferForm
+                <EditProfileForm
                   studentId={student.id}
-                  seats={seatOptions}
-                  currentSeatId={current.seatId}
-                  currentRentPaisa={current.rentPaisa}
+                  photoUrl={photoUrl}
+                  suggestions={facets!}
+                  defaults={{
+                    fullName: student.fullName,
+                    fatherName: student.fatherName,
+                    phone: student.phone,
+                    guardianPhone: student.guardianPhone,
+                    whatsapp: student.whatsapp,
+                    facebookUrl: student.facebookUrl,
+                    homeDistrict: student.homeDistrict,
+                    upazila: student.upazila,
+                    permanentAddress: student.permanentAddress,
+                    school: student.school,
+                    college: student.college,
+                    university: student.university,
+                    hscBatch: student.hscBatch,
+                    classYear: student.classYear,
+                    group: student.group,
+                    roll: student.roll,
+                    notes: student.notes,
+                  }}
                 />
               </CardContent>
             </Card>
-          )}
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Seat history</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Building</TableHead>
-                    <TableHead>Seat</TableHead>
-                    <TableHead className="text-right">Rent</TableHead>
-                    <TableHead>From</TableHead>
-                    <TableHead>To</TableHead>
-                    <TableHead>Reason</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+            <Card className="h-fit">
+              <CardHeader>
+                <CardTitle>Seat history</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="flex flex-col gap-2.5">
                   {history.map((h) => (
-                    <TableRow key={h.id}>
-                      <TableCell className="font-semibold">{h.buildingCode}</TableCell>
-                      <TableCell>
-                        {h.roomNumber}-{h.seatLabel}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold tabular-nums">{formatTaka(h.rentPaisa)}</TableCell>
-                      <TableCell className="text-muted-foreground text-xs">{h.startDate}</TableCell>
-                      <TableCell className="text-xs">{h.endDate ?? <Badge variant="success">Current</Badge>}</TableCell>
-                      <TableCell className="text-muted-foreground text-xs">
-                        {h.endReason?.replace("_", " ") ?? ""}
-                      </TableCell>
-                    </TableRow>
+                    <li
+                      key={h.id}
+                      className="border-line-2 flex items-center justify-between gap-3 rounded-[12px] border p-3 text-[13px]"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-ink font-semibold">
+                          {h.buildingCode} · Room {h.roomNumber}-{h.seatLabel}
+                        </p>
+                        <p className="text-muted text-[12px]">
+                          {h.startDate} → {h.endDate ?? "now"}
+                          {h.endReason ? ` · ${h.endReason.replace("_", " ")}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="font-semibold tabular-nums">{formatTaka(h.rentPaisa)}</span>
+                        {!h.endDate && <Badge variant="success">Current</Badge>}
+                      </div>
+                    </li>
                   ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Edit profile</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <EditProfileForm
-                studentId={student.id}
-                photoUrl={photoUrl}
-                suggestions={facets}
-                defaults={{
-                  fullName: student.fullName,
-                  fatherName: student.fatherName,
-                  phone: student.phone,
-                  guardianPhone: student.guardianPhone,
-                  whatsapp: student.whatsapp,
-                  facebookUrl: student.facebookUrl,
-                  homeDistrict: student.homeDistrict,
-                  upazila: student.upazila,
-                  permanentAddress: student.permanentAddress,
-                  school: student.school,
-                  college: student.college,
-                  university: student.university,
-                  hscBatch: student.hscBatch,
-                  classYear: student.classYear,
-                  group: student.group,
-                  roll: student.roll,
-                  notes: student.notes,
-                }}
-              />
-            </CardContent>
-          </Card>
+                </ul>
+              </CardContent>
+            </Card>
+          </div>
         </div>
-      </div>
+      )}
+
+      {tab === "manage" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-6">
+            {active && current && (
+              <Card>
+                <CardHeader>
+                  <div>
+                    <CardTitle>Change seat or rent</CardTitle>
+                    <CardDescription>Pick a new seat, or keep the current seat and change the rent.</CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <TransferForm
+                    studentId={student.id}
+                    seats={seatOptions}
+                    currentSeatId={current.seatId}
+                    currentRentPaisa={current.rentPaisa}
+                  />
+                </CardContent>
+              </Card>
+            )}
+            {actor.role === "admin" && active && current && (
+              <EarlyTokenCard actor={actor} studentId={student.id} tokensPath={tokensPath} />
+            )}
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>Login password</CardTitle>
+                  <CardDescription>
+                    Logs in with phone {student.phone} or ID {student.studentCode}.
+                  </CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent>
+                <ResetStudentPasswordForm studentId={student.id} />
+              </CardContent>
+            </Card>
+          </div>
+          <div className="flex min-w-0 flex-col gap-6">
+            {actor.role === "admin" && money.totalPaisa < 0 && accountOptions.length > 0 && (
+              <Card>
+                <CardHeader>
+                  <div>
+                    <CardTitle>Pay money back (admin)</CardTitle>
+                    <CardDescription>
+                      The hostel owes this student {formatTaka(-money.totalPaisa)}. Record it here when it is paid.
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <RefundForm studentId={student.id} maxPaisa={-money.totalPaisa} accounts={accountOptions} />
+                </CardContent>
+              </Card>
+            )}
+            {actor.role === "admin" && (
+              <Card>
+                <CardHeader>
+                  <div>
+                    <CardTitle>Adjust account (admin)</CardTitle>
+                    <CardDescription>Opening balance from old records, an extra charge, or a waiver.</CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <AdjustmentForm studentId={student.id} />
+                </CardContent>
+              </Card>
+            )}
+            {actor.role === "admin" && active && current && (
+              <Card className="border-bad-line">
+                <CardHeader>
+                  <div>
+                    <CardTitle>Student leaving (admin)</CardTitle>
+                    <CardDescription>
+                      Settles meals, returns advance against dues, frees the seat and makes the leave token.
+                    </CardDescription>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <LeaveForm studentId={student.id} accounts={accountOptions} />
+                </CardContent>
+              </Card>
+            )}
+            {actor.role !== "admin" && (
+              <p className="text-muted text-[13px]">Money back, account changes and leaving are done by the admin.</p>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }

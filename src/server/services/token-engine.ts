@@ -39,10 +39,12 @@ import {
   admissionDrafts,
   dayRange,
   dueLines,
+  keepExtraInItsAccount,
   leaveTokenCode,
   leaveTokenLines,
   mealCutoff,
   monthLines,
+  sameAccount,
   shortMonth,
   tokenCode,
   totalOf,
@@ -279,7 +281,7 @@ export async function planTokens(
   const blockers = new Set<string>();
   const rates = await getEffectiveRates(tx, orgId, period);
   if (!rates) blockers.add(`Set the rates for ${formatPeriod(period)} in Settings first.`);
-  // Money a student already has with the hostel pays their dues in the hostel's order (Settings).
+  // Money a student already has with the hostel pays their dues in the hostel's order (Settings), inside its own account.
   const creditOrder = headOrder(await getPaymentOrder(tx, orgId));
 
   const ids = list.map((s) => s.studentId);
@@ -352,6 +354,8 @@ export async function planTokens(
       const afterRent = due.findIndex((l) => l.head !== "rent");
       due.splice(afterRent === -1 ? due.length : afterRent, 0, ...mealDue);
       const current = monthLines({ period, rentPaisa: s.rentPaisa, mealDepositPaisa: rates.rates.mealDepositPaisa });
+      // Extra money pays only its own account; the rest waits for the next months (see keepExtraInItsAccount).
+      const dueKept = keepExtraInItsAccount(current, due);
       const after: Partial<Record<LedgerHead, Paisa>> = { ...balances };
       for (const l of current) after[l.head] = (after[l.head] ?? 0) + l.amountPaisa;
       plans.push({
@@ -365,15 +369,15 @@ export async function planTokens(
           studentCode: s.studentCode,
         }),
         early,
-        lines: [...current, ...due],
+        lines: [...current, ...dueKept],
         currentTotalPaisa: totalOf(current),
-        dueTotalPaisa: totalOf(due),
-        totalPaisa: totalOf(current) + totalOf(due),
+        dueTotalPaisa: totalOf(dueKept),
+        totalPaisa: totalOf(current) + totalOf(dueKept),
         meal,
         mealFrom: hasDays ? w.from : null,
         mealTo: w.to >= w.from || !w.prev?.mealTo ? w.to : w.prev.mealTo,
         mealPostPeriod: w.prev?.period ?? previousPeriod(period),
-        transfers: netCredits(after, creditOrder),
+        transfers: netCredits(after, creditOrder, sameAccount),
       });
     }
   }
