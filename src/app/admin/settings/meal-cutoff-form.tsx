@@ -14,10 +14,15 @@ export function MealCutoffForm({ cutoffHour }: { cutoffHour: number | null }) {
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-3">
       <div className="flex min-w-64 flex-col gap-1">
-        <Label htmlFor="cutoffHour" className="text-[12.5px] font-semibold text-ink-2">
+        <Label htmlFor="cutoffHour" className="text-ink-2 text-[12.5px] font-semibold">
           Students can turn meals on/off until
         </Label>
-        <Select id="cutoffHour" name="cutoffHour" defaultValue={cutoffHour === null ? "" : String(cutoffHour)} className="h-9 text-[13.5px]">
+        <Select
+          id="cutoffHour"
+          name="cutoffHour"
+          defaultValue={cutoffHour === null ? "" : String(cutoffHour)}
+          className="h-9 text-[13.5px]"
+        >
           {MEAL_CUTOFF_HOURS.map((h) => (
             <option key={h} value={h}>
               {formatHour(h)} the night before

@@ -1,6 +1,6 @@
 /**
  * The hostel's expense heads, taken from its own monthly cost sheets ("Cost Sheet 01" and "Cost Sheet 02",
- * owner, 15 Dec 2026). They are offered from the start, before anything is spent on them; the admin can add
+ * owner, 15 Dec 2026; Personal Pay, Investment and the two loans left out on request). They are offered from the start, before anything is spent on them; the admin can add
  * more in Settings and hide the ones not needed.
  */
 export const DEFAULT_EXPENSE_CATEGORIES: readonly { name: string; hint: string; sheet: 1 | 2 }[] = [
@@ -8,13 +8,9 @@ export const DEFAULT_EXPENSE_CATEGORIES: readonly { name: string; hint: string; 
   { name: "Market Expense", hint: "Bazar for the meals, day by day", sheet: 1 },
   { name: "Others Expense", hint: "Guard, cleaning, Wi-Fi, gas, repairs, bonus, donation and other costs", sheet: 1 },
   { name: "Product Invest", hint: "Furniture, hardware and other things bought for the hostel", sheet: 1 },
-  { name: "Personal Pay", hint: "Money paid to a person personally", sheet: 2 },
   { name: "Building Rent", hint: "Rent paid to the building owners", sheet: 2 },
   { name: "Staff Salary", hint: "Staff salary and Eid bonus", sheet: 2 },
   { name: "Advance Pay", hint: "Salary paid to staff in advance", sheet: 2 },
-  { name: "Investment", hint: "Advance or investment given for a building", sheet: 2 },
-  { name: "Personal Loan", hint: "Loan given to a person", sheet: 2 },
-  { name: "Sublist Tour Loan", hint: "Small loans (tour and others)", sheet: 2 },
 ];
 
 const key = (name: string) => name.trim().toLowerCase();

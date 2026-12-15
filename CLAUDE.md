@@ -113,9 +113,10 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
     - Expenses & transfers is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
     - **Expense categories** (owner, 15 Dec 2026): the heads of the hostel's two cost sheets are the default
       categories (`domain/expense-categories.ts`: Electricity, Market Expense, Others Expense, Product Invest,
-      Personal Pay, Building Rent, Staff Salary, Advance Pay, Investment, Personal Loan, Sublist Tour Loan).
-      They are offered before they are used (saved on first use); Settings → Expense categories lists every
-      category with its use, adds new ones and hides / shows them (`expense_category.create|hide|show`).
+      Building Rent, Staff Salary, Advance Pay; Personal Pay, Investment and the two loans were left out on
+      request). They are offered before they are used (saved on first use); Settings → Expense categories is
+      kept plain on request: only the names with Show / Hide, and a box to add one
+      (`expense_category.create|hide|show`).
     - **Expense statement** (`/admin/expenses/statement?month=`, button on the Expenses page): the whole month
       category by category like the cost sheets (summary with share and last month, then each category's lines
       and total), Print / PDF and Excel (`/api/finance/expense-statement`, `expense-statement-xlsx.ts`).

@@ -29,15 +29,21 @@ export function PaymentAccounts({ accounts }: { accounts: Account[] }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <ul className="flex flex-col divide-y divide-line-2">
+      <ul className="divide-line-2 flex flex-col divide-y">
         {accounts.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
             <span className="flex items-center gap-2">
               <Badge variant="secondary">{METHOD_LABEL[a.method]}</Badge>
-              <span className={a.isActive ? "font-semibold text-ink text-[13.5px]" : "text-muted font-medium line-through text-[13.5px]"}>
+              <span
+                className={
+                  a.isActive
+                    ? "text-ink text-[13.5px] font-semibold"
+                    : "text-muted text-[13.5px] font-medium line-through"
+                }
+              >
                 {a.name}
               </span>
-              {a.details && <span className="text-muted font-mono text-[12.5px] ml-1">{a.details}</span>}
+              {a.details && <span className="text-muted ml-1 font-mono text-[12.5px]">{a.details}</span>}
             </span>
             <ActionButton action={togglePaymentAccountAction} fields={{ accountId: a.id }} variant="ghost">
               {a.isActive ? "Disable" : "Enable"}
@@ -46,9 +52,9 @@ export function PaymentAccounts({ accounts }: { accounts: Account[] }) {
         ))}
       </ul>
 
-      <form ref={formRef} action={formAction} className="grid gap-4 sm:grid-cols-3 pt-4 border-t border-line-2">
+      <form ref={formRef} action={formAction} className="border-line-2 grid gap-4 border-t pt-4 sm:grid-cols-3">
         <div className="flex flex-col gap-1">
-          <Label htmlFor="acc-method" className="text-[12.5px] font-semibold text-ink-2">
+          <Label htmlFor="acc-method" className="text-ink-2 text-[12.5px] font-semibold">
             Type
           </Label>
           <Select id="acc-method" name="method" defaultValue="bkash" className="h-9 text-[13.5px]">

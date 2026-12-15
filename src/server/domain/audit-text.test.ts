@@ -203,15 +203,15 @@ describe("audit sentences", () => {
 
   it("expense category hidden and shown again", () => {
     const hide = describeAudit(
-      row("expense_category.hide", "expense_category", null, null, { name: "Personal Loan" }),
+      row("expense_category.hide", "expense_category", null, null, { name: "Advance Pay" }),
       L,
     );
-    expect(sentenceText(hide.sentence)).toBe("খরচের ক্যাটাগরি Personal Loan খরচের ফর্ম থেকে লুকানো হয়েছে");
+    expect(sentenceText(hide.sentence)).toBe("খরচের ক্যাটাগরি Advance Pay খরচের ফর্ম থেকে লুকানো হয়েছে");
     const show = describeAudit(
-      row("expense_category.show", "expense_category", null, null, { name: "Personal Loan" }),
+      row("expense_category.show", "expense_category", null, null, { name: "Advance Pay" }),
       L,
     );
-    expect(sentenceText(show.sentence)).toBe("খরচের ক্যাটাগরি Personal Loan আবার খরচের ফর্মে দেখানো হচ্ছে");
+    expect(sentenceText(show.sentence)).toBe("খরচের ক্যাটাগরি Advance Pay আবার খরচের ফর্মে দেখানো হচ্ছে");
   });
 
   it("stakeholder money and shares", () => {

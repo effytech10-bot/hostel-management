@@ -182,14 +182,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <CardHeader>
           <div>
             <CardTitle>Expense categories</CardTitle>
-            <CardDescription>
-              The heads of the hostel&apos;s cost sheets (Cost sheet 1 and 2) and any the hostel adds. Every expense
-              belongs to one of these; the{" "}
-              <Link href="/admin/expenses/statement" className="text-gold-600 font-semibold hover:underline">
-                Expense statement
-              </Link>{" "}
-              shows each month category by category.
-            </CardDescription>
+            <CardDescription>Hidden ones are not offered in the expense form.</CardDescription>
           </div>
         </CardHeader>
         <CardContent>
