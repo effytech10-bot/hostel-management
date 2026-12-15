@@ -3,7 +3,6 @@ import ExcelJS from "exceljs";
 import { formatPeriod, type Period } from "@/lib/dates";
 import type { SessionUser } from "@/server/auth/session";
 import { actualStatement, type ActualRow } from "@/server/domain/actual-statement";
-import { FUND_LABEL, type Fund } from "@/server/domain/finance";
 import { getCashStatement, listFinanceEntries } from "./finance";
 import { stakeholderSharesFor } from "./stakeholders";
 
@@ -27,7 +26,6 @@ const C = {
   bad: "#B42323",
   line: "#E0E3EE",
 };
-const TINT: Record<Fund, string> = { rent: "#EEF0FC", meal: "#FDF0E7", service: "#E6F5F5" };
 const thin = { style: "thin" as const, color: { argb: argb(C.line) } };
 
 function title(ws: ExcelJS.Worksheet, text: string, sub: string, cols: number) {
@@ -139,19 +137,6 @@ export async function incomeStatementWorkbook(actor: SessionUser, period: Period
 
   ws.addRow([]);
   section(ws, `WHERE THE MONEY IS AT THE END OF ${formatPeriod(period).toUpperCase()}`);
-  const by = ws.addRow(["By account"]);
-  by.getCell(1).font = { bold: true, italic: true };
-  for (const r of m.byAccount) {
-    const row = ws.addRow([`   ${r.label}`, tk(r.paisa)]);
-    row.getCell(2).numFmt = TAKA;
-    const fund = r.key.replace("acc-", "") as Fund;
-    if (fund in TINT) row.getCell(1).fill = fill(TINT[fund]);
-  }
-  const tb = ws.addRow(["Total", tk(m.totalByAccount)]);
-  tb.getCell(2).numFmt = TAKA;
-  tb.eachCell((c) => ((c.font = { bold: true }), (c.border = { top: thin })));
-  const kept = ws.addRow(["Kept in"]);
-  kept.getCell(1).font = { bold: true, italic: true };
   for (const r of m.keptIn) {
     const row = ws.addRow([`   ${r.label}`, tk(r.paisa), "", r.note ?? ""]);
     row.getCell(2).numFmt = TAKA;
@@ -185,7 +170,7 @@ export async function incomeStatementWorkbook(actor: SessionUser, period: Period
     { width: 30 },
   ];
   title(ex, `Expenses and other money · ${formatPeriod(period)}`, sub, 9);
-  header(ex, ["Date", "Voucher", "Account", "Kind / category", "What", "Paid from", "By", "Amount", "Status"]);
+  header(ex, ["Date", "Voucher", "Type", "Kind / category", "What", "Paid from", "By", "Amount", "Status"]);
   const firstEx = ex.rowCount;
   for (const e of [...entries].reverse()) {
     const kind =
@@ -205,7 +190,7 @@ export async function incomeStatementWorkbook(actor: SessionUser, period: Period
     const r = ex.addRow([
       e.entryDate,
       e.voucherNo,
-      e.fund ? FUND_LABEL[e.fund] : e.stakeholderId ? "Stakeholder" : "Transfer",
+      e.kind === "expense" ? "Expense" : e.stakeholderId ? "Stakeholder" : "Transfer",
       kind,
       e.title,
       e.accountName,
@@ -214,7 +199,6 @@ export async function incomeStatementWorkbook(actor: SessionUser, period: Period
       e.voidedAt ? `Cancelled: ${e.voidReason ?? ""}` : "Counted",
     ]);
     r.getCell(8).numFmt = TAKA;
-    if (e.fund) r.getCell(3).fill = fill(TINT[e.fund]);
     if (e.voidedAt) r.eachCell((c) => (c.font = { strike: true, color: { argb: argb(C.muted) } }));
   }
   ex.pageSetup = { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9 };

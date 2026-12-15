@@ -48,7 +48,7 @@ describe("actual income statement (all accounts)", () => {
     expect(st.totalShared).toBe(st.net);
     expect(st.shareRows[0].note).toBe("50%");
     expect(st.keptIn.map((r) => r.label)).toEqual(["Cash in hand", "Waste", "With stakeholders"]);
-    expect(st.totalByAccount).toBe(70_000);
+    expect(st.accountPaisa).toBe(70_000);
     expect(st.totalKeptIn).toBe(70_000);
   });
 });

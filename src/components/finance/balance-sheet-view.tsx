@@ -120,9 +120,8 @@ export async function BalanceSheetView({ actor, period }: { actor: SessionUser; 
         </Note>
         <p className="text-muted-foreground text-[12px] leading-relaxed">
           The advance, money paid ahead and meal money for days not eaten yet belong to the students, so they are
-          liabilities, not income. Retained earnings is the profit of the three accounts from the start (Income
-          statement → All accounts → Since the start). Amounts in brackets are negative. A payment fills the accounts in
-          this order: {fundOrderLabel(order)} (Settings).
+          liabilities, not income. Retained earnings is the profit from the start. Amounts in brackets are negative. A
+          payment fills the accounts in this order: {fundOrderLabel(order)} (Settings).
         </p>
       </div>
     </div>

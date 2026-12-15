@@ -8,11 +8,11 @@ import type { SessionUser } from "@/server/auth/session";
 import { actualStatement } from "@/server/domain/actual-statement";
 import { getCashStatement } from "@/server/services/finance";
 import { stakeholderSharesFor } from "@/server/services/stakeholders";
-import { amt, Lines, Section, StatementPaper, SubSection, Total } from "./statement-paper";
+import { amt, Lines, Section, StatementPaper, Total } from "./statement-paper";
 
 /**
  * Income statement in the usual accounting layout (like a printed / Excel statement): the money that really
- * came in and went out, all accounts together, for one month or since the start.
+ * came in and went out of the hostel account, for one month or since the start.
  */
 
 export type StatementScope = "month" | "all";
@@ -96,10 +96,6 @@ export async function IncomeStatementView({
         )}
 
         <Section>Where the money is now</Section>
-        <SubSection>By account</SubSection>
-        <Lines rows={st.byAccount} empty="Nothing" deep />
-        <Total label="Total" paisa={st.totalByAccount} sub line="single" />
-        <SubSection>Kept in</SubSection>
         <Lines rows={st.keptIn} empty="Nothing" deep />
         <Total label="Total" paisa={st.totalKeptIn} sub line="double" />
       </StatementPaper>
@@ -109,10 +105,10 @@ export async function IncomeStatementView({
           developer.
         </Note>
       )}
-      {st.totalByAccount !== st.totalKeptIn && (
+      {st.accountPaisa !== st.totalKeptIn && (
         <Note variant="bad" className="mx-auto w-full max-w-[860px]">
-          The accounts and the places money is kept differ by {amt(Math.abs(st.totalByAccount - st.totalKeptIn))}. Tell
-          the developer.
+          The hostel account and the places money is kept differ by {amt(Math.abs(st.accountPaisa - st.totalKeptIn))}.
+          Tell the developer.
         </Note>
       )}
       <p className="text-muted-foreground mx-auto w-full max-w-[860px] text-[12px] leading-relaxed">

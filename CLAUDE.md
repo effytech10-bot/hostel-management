@@ -88,7 +88,13 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
 13. **Audit log in plain Bangla** (PR #6, 11 Nov 2026): sentences, before -> after, filters by kind / person /
     date / student, summary tiles, Excel download.
 14. **Finance module** (PR #7, 12 Nov 2026, admin → Finance; details in README "Finance"):
-    - Three accounts (funds): **Rent & advance**, **Meal**, **Service**. Money in is derived from
+    - **One hostel account** (owner, 15 Dec 2026): the three accounts (funds) **Rent & advance**, **Meal**,
+      **Service** only exist INSIDE a payment (the Take payment boxes, the payment order, `allocateByFund`) —
+      token and payment must stay exactly as they are. Everywhere else (Overview, Cash book, Expenses, Income
+      statement, Balance sheet, Excel, audit text) Finance shows one "Hostel account" = the three added up
+      (`combineAccounts`). New expenses do not ask for an account; they are stored on `EXPENSE_FUND` (rent),
+      which is never shown. Old expenses keep their fund. Do not bring the per-account views back.
+    - Funds under the hood: money in is derived from
       `ledger_entries` (head → fund in `domain/finance.ts`); money out and owner money are rows in
       `finance_entries` (void = opposite row with `reverses_id`, never deleted), categories in
       `expense_categories`, voucher numbers `V-000001` from `nextCounter("voucher")`.
@@ -97,10 +103,13 @@ rules for tokens, payments, admission and leaving. Read it before changing anyth
       money beyond all dues goes to Meal (kept as meal deposit). The total never changes when the cashier edits a
       part: the accounts after it take the difference up to their dues, the rest goes to Meal (`rebalanceParts`).
       Inside one account the oldest month is paid first (`allocateByFund`).
-    - Screens: Overview (earned / spent / profit / money in hand, one money-flow picture per account (`buildAccountFlow`: start + in = out + end), one card per account,
-      cash-bKash-bank balances), Cash book (every transaction, filters: account / kept in / type; `getCashbookDetail`), Income statement (actual money in/out, all accounts together), Balance sheet (classic layout: assets = liabilities + owner's equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
-      Meal card compares expected meals with meals eaten; Rent card compares rent charged with rent received.
-    - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: three accounts = cash + bKash + bank + Waste. Migrations 0013, 0014.
+    - Screens: Overview (earned / spent / profit / money in hand, one money-flow picture of the hostel account
+      (`buildAccountFlow`: start + in = out + end), a Hostel account card, a "Students' bills" card (rent expected
+      vs received, meals expected vs eaten, service charge, still to pay, advance held), "Spent on" by category,
+      cash-bKash-bank balances), Cash book (every transaction, filters: kept in / type; `getCashbookDetail`),
+      Income statement (actual money in/out), Balance sheet (classic layout: assets = liabilities + owner's
+      equity, `balance-sheet-view.tsx`; shared statement layout in `statement-paper.tsx`).
+    - Transfers (Expenses page): transfer_out + transfer_in rows (fund NULL) share transfer_id; what did not arrive is a transfer_waste row ("Waste", no account pays it). Check: hostel account = cash + bKash + bank + Waste. Migrations 0013, 0014.
     - Expenses & transfers is its own menu page (`/admin/expenses`, `ExpensesPage` in `finance-pages.tsx`); old `?tab=expenses` links redirect there.
     - **Stakeholders** (14 Dec 2026, migration 0015, applied on live): `stakeholders` table (name, `share_bp` basis
       points, `sort_order`); Settings → Stakeholders saves the whole list, the last one is always 100% minus the

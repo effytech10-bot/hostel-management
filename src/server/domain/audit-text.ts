@@ -396,7 +396,6 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
         ],
         facts: compact([
           { label: "ভাউচার", value: str(a.voucherNo) },
-          { label: "কোন account", value: FUND[str(a.fund)] ?? str(a.fund) },
           str(a.category) && { label: "ক্যাটাগরি", value: str(a.category) },
           {
             label: row.action === "finance.owner_deposit" ? "কোথায় রাখা হয়েছে" : "কোথা থেকে দেওয়া হয়েছে",
@@ -459,14 +458,15 @@ export function describeAudit(row: AuditRow, L: AuditLookups): AuditView {
           { b: taka(b.amountPaisa) },
           b.kind === "expense" ? " টাকার খরচ " : " টাকার এন্ট্রি ",
           { b: str(b.title) },
-          " বাতিল করা হয়েছে। টাকাটা আবার account-এ ফিরে গেছে।",
+          " বাতিল করা হয়েছে। টাকাটা আবার হোস্টেলের হিসাবে ফিরে গেছে।",
         ],
         facts: compact([
           { label: "বাতিলের কারণ", value: str(a.reason) || "—" },
           { label: "ভাউচার", value: str(b.voucherNo) },
-          b.fund
-            ? { label: "কোন account", value: FUND[str(b.fund)] ?? str(b.fund) }
-            : { label: "ধরন", value: str(b.kind).startsWith("stakeholder") ? "স্টেকহোল্ডারের টাকা" : "ট্রান্সফার" },
+          b.kind !== "expense" && {
+            label: "ধরন",
+            value: str(b.kind).startsWith("stakeholder") ? "স্টেকহোল্ডারের টাকা" : "ট্রান্সফার",
+          },
           b.entryDate && { label: "তারিখ", value: bnDate(b.entryDate) },
         ]),
       };

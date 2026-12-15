@@ -15,7 +15,7 @@ import { formatTaka } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { METHOD_LABEL } from "@/lib/validation/payments";
 import type { SessionUser } from "@/server/auth/session";
-import { buildAccountFlow, FUND_COLOR, FUND_LABEL, FUND_SHORT, FUNDS, type Fund } from "@/server/domain/finance";
+import { buildAccountFlow, combineAccounts, HOSTEL_ACCOUNT_COLOR, HOSTEL_ACCOUNT_LABEL } from "@/server/domain/finance";
 import { formatMealUnits } from "@/server/domain/meals";
 import { listBuildings } from "@/server/services/buildings";
 import { IncomeStatementView, parseStatementParams, type StatementScope } from "./income-statement-view";
@@ -27,7 +27,6 @@ import {
   getFinanceOverview,
   listExpenseCategories,
   listFinanceEntries,
-  type FinanceOverview,
 } from "@/server/services/finance";
 import { listPaymentAccounts } from "@/server/services/payments";
 import { EntryForm, VoidEntry } from "./entry-form";
@@ -48,16 +47,6 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const tk = (paisa: number) => formatTaka(paisa);
 /** Money with a sign in front, for "in / out" lists. */
 const signed = (paisa: number) => (paisa === 0 ? "—" : `${paisa > 0 ? "+" : "−"}${formatTaka(Math.abs(paisa))}`);
-
-function FundDot({ fund }: { fund: Fund }) {
-  return (
-    <span
-      aria-hidden
-      className="inline-block size-2.5 shrink-0 rounded-[3px]"
-      style={{ background: FUND_COLOR[fund] }}
-    />
-  );
-}
 
 function Row({
   label,
@@ -112,7 +101,6 @@ export async function FinancePage({
   const period =
     monthParam && isValidPeriod(monthParam) && monthParam <= currentPeriod() ? monthParam : currentPeriod();
   // Cash book filters; nothing chosen = everything.
-  const fund = FUNDS.find((f) => f === one(searchParams.fund));
   const cbType = CASHBOOK_TYPES.find((t) => t === one(searchParams.type));
   const statement = parseStatementParams({ scope: one(searchParams.scope) });
   const walletParam = one(searchParams.wallet);
@@ -120,7 +108,6 @@ export async function FinancePage({
   const href = (p: {
     tab?: Tab;
     month?: Period;
-    fund?: Fund | "all";
     wallet?: string;
     type?: CashbookType | "all";
     scope?: StatementScope;
@@ -128,10 +115,8 @@ export async function FinancePage({
     const t = p.tab ?? tab;
     const q = new URLSearchParams({ tab: t, month: p.month ?? period });
     if (t === "cashbook") {
-      const f = p.fund ?? fund;
       const w = p.wallet ?? wallet;
       const ty = p.type ?? cbType;
-      if (f && f !== "all") q.set("fund", f);
       if (w && w !== "all") q.set("wallet", w);
       if (ty && ty !== "all") q.set("type", ty);
     }
@@ -143,10 +128,7 @@ export async function FinancePage({
 
   return (
     <>
-      <PageHeader
-        title="Finance"
-        description="Three accounts: Rent & advance, Meal, Service. What came in, what went out, and the profit."
-      >
+      <PageHeader title="Finance" description="One hostel account: what came in, what went out, and the profit.">
         <Button asChild variant="outline" size="sm">
           <Link href={href({ month: addMonths(period, -1) })}>← {formatPeriod(addMonths(period, -1))}</Link>
         </Button>
@@ -154,7 +136,6 @@ export async function FinancePage({
           <input type="hidden" name="tab" value={tab} />
           {tab === "cashbook" && (
             <>
-              {fund && <input type="hidden" name="fund" value={fund} />}
               {wallet && <input type="hidden" name="wallet" value={wallet} />}
               {cbType && <input type="hidden" name="type" value={cbType} />}
             </>
@@ -189,9 +170,7 @@ export async function FinancePage({
       />
 
       {tab === "overview" && <Overview actor={actor} period={period} href={href} />}
-      {tab === "cashbook" && (
-        <Cashbook actor={actor} period={period} filter={{ fund, wallet, type: cbType }} href={href} />
-      )}
+      {tab === "cashbook" && <Cashbook actor={actor} period={period} filter={{ wallet, type: cbType }} href={href} />}
       {tab === "income" && <IncomeStatementView actor={actor} period={period} scope={statement.scope} href={href} />}
       {tab === "statements" && <BalanceSheetView actor={actor} period={period} />}
     </>
@@ -209,7 +188,7 @@ async function Overview({
 }: {
   actor: SessionUser;
   period: Period;
-  href: (p: { tab?: Tab; fund?: Fund | "all"; wallet?: string }) => string;
+  href: (p: { tab?: Tab; wallet?: string }) => string;
 }) {
   const d = await getFinanceOverview(actor, period);
   const month = formatPeriod(period);
@@ -219,6 +198,13 @@ async function Overview({
   const extras = [d.totals.wastePaisa ? "Waste" : null, d.totals.stakeholdersPaisa ? "money with stakeholders" : null]
     .filter(Boolean)
     .join(" + ");
+  // The three accounts only exist inside a payment; here they are one hostel account.
+  const acc = combineAccounts(d.accounts);
+  const into = acc.studentInPaisa + acc.ownerInPaisa + Math.max(0, acc.movedPaisa);
+  const out = d.totals.expensePaisa + acc.refundedPaisa + acc.ownerOutPaisa + Math.max(0, -acc.movedPaisa);
+  const dueNow = d.accounts.reduce((s, a) => s + a.dueNowPaisa, 0);
+  const creditNow = d.accounts.reduce((s, a) => s + a.creditNowPaisa, 0);
+  const notReceived = d.rent.expectedPaisa + d.rent.changedPaisa - d.rent.receivedPaisa;
 
   return (
     <div className="flex flex-col gap-5">
@@ -233,7 +219,7 @@ async function Overview({
           icon={TrendingDown}
           label={`Spent in ${month}`}
           value={tk(d.totals.expensePaisa)}
-          note="All expenses of the three accounts"
+          note="All expenses"
         />
         <KpiTile
           icon={Scale}
@@ -257,56 +243,144 @@ async function Overview({
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Where each account&apos;s money came from and where it went · {month}</CardTitle>
+            <CardTitle>Where the money came from and where it went · {month}</CardTitle>
             <CardDescription>
-              The three accounts are separate, so each has its own picture. Left: the balance at the start and the money
-              that came in. Right: the money that went out and the balance {when}. Thicker = more money; point at a band
-              to see the amount.
+              Left: the balance at the start and the money that came in. Right: the money that went out and the balance{" "}
+              {when}. Thicker = more money; point at a band to see the amount.
             </CardDescription>
           </div>
         </CardHeader>
-        <CardContent className="flex flex-col">
-          {d.accounts.map((a) => {
-            const into = a.studentInPaisa + a.ownerInPaisa + Math.max(0, a.movedPaisa);
-            const out = a.expensePaisa + a.refundedPaisa + a.ownerOutPaisa + Math.max(0, -a.movedPaisa);
-            return (
-              <section key={a.fund} className="border-line-2 border-t pt-4 pb-5 first:border-t-0 first:pt-0">
-                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                  <h3 className="text-ink flex items-center gap-2 text-[15px] font-bold">
-                    <span aria-hidden className="size-2.5 rounded-full" style={{ background: FUND_COLOR[a.fund] }} />
-                    {FUND_LABEL[a.fund]}
-                  </h3>
-                  <p className="text-muted-foreground text-[12.5px] tabular-nums">
-                    Start <b className="text-ink font-semibold">{tk(a.openingPaisa)}</b> + in{" "}
-                    <b className="text-ink font-semibold">{tk(into)}</b> − out{" "}
-                    <b className="text-ink font-semibold">{tk(out)}</b> = {when}{" "}
-                    <b className="text-ink font-semibold">{tk(a.closingPaisa)}</b>
-                  </p>
-                </div>
-                <MoneyFlow
-                  flow={buildAccountFlow(a, { endLabel: d.isCurrent ? "Balance now" : "Balance at the end" })}
-                  legend={false}
-                  note={false}
-                  minHeight={180}
-                  label={`Money flow of the ${FUND_LABEL[a.fund]}`}
-                />
-              </section>
-            );
-          })}
-          {d.accounts.some((a) => Object.values(a.movedWith ?? {}).some((v) => v)) && (
-            <p className="text-muted-foreground border-line-2 border-t pt-3 text-[12.5px]">
-              <b className="text-ink-2 font-semibold">From / To another account:</b> nobody moved money by hand. A
-              student had extra money kept in one account, and their new token used it to pay a due that belongs to
-              another account. The same amount leaves one account and arrives in the other.
-            </p>
-          )}
+        <CardContent className="flex flex-col gap-1">
+          <p className="text-muted-foreground text-[12.5px] tabular-nums">
+            Start <b className="text-ink font-semibold">{tk(acc.openingPaisa)}</b> + in{" "}
+            <b className="text-ink font-semibold">{tk(into)}</b> − out{" "}
+            <b className="text-ink font-semibold">{tk(out)}</b> = {when}{" "}
+            <b className="text-ink font-semibold">{tk(acc.closingPaisa)}</b>
+          </p>
+          <MoneyFlow
+            flow={buildAccountFlow(acc, {
+              endLabel: d.isCurrent ? "Balance now" : "Balance at the end",
+              label: HOSTEL_ACCOUNT_LABEL,
+              maxCategories: 7,
+            })}
+            legend={false}
+            note={false}
+            minHeight={220}
+            color={HOSTEL_ACCOUNT_COLOR}
+            label="Money flow of the hostel account"
+          />
         </CardContent>
       </Card>
 
       <div className="grid gap-5 xl:grid-cols-3">
-        {d.accounts.map((a) => (
-          <AccountCard key={a.fund} a={a} d={d} when={when} cashbookHref={href({ tab: "cashbook", fund: a.fund })} />
-        ))}
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>{HOSTEL_ACCOUNT_LABEL}</CardTitle>
+              <CardDescription>Balance {when}</CardDescription>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href={href({ tab: "cashbook" })}>Cash book</Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <p className={cn("text-[27px] leading-tight font-bold tabular-nums", acc.closingPaisa < 0 && "text-bad")}>
+              {tk(acc.closingPaisa)}
+            </p>
+            <SubTitle>Money in and out this month</SubTitle>
+            <Row label="At the start of the month" value={tk(acc.openingPaisa)} />
+            <Row label="Students paid" value={signed(acc.studentInPaisa)} />
+            {acc.refundedPaisa !== 0 && <Row label="Given back to students" value={signed(-acc.refundedPaisa)} />}
+            {acc.ownerInPaisa !== 0 && <Row label="Owner put in" value={signed(acc.ownerInPaisa)} />}
+            <Row label="Expenses" value={signed(-d.totals.expensePaisa)} />
+            {acc.ownerOutPaisa !== 0 && <Row label="Owner took out" value={signed(-acc.ownerOutPaisa)} />}
+            {acc.movedPaisa !== 0 && <Row label="Not matched" value={signed(acc.movedPaisa)} tone="bad" />}
+            <Divider />
+            <Row label={`Balance ${when}`} value={tk(acc.closingPaisa)} strong />
+
+            <SubTitle>Profit this month</SubTitle>
+            <Row
+              label="Earned"
+              hint="rent + meals eaten × rate + service (advance is not income)"
+              value={tk(d.totals.incomePaisa)}
+            />
+            <Row label="Spent" value={tk(d.totals.expensePaisa)} />
+            <Divider />
+            <Row
+              label={d.totals.profitPaisa >= 0 ? "Profit" : "Loss"}
+              value={tk(Math.abs(d.totals.profitPaisa))}
+              tone={d.totals.profitPaisa >= 0 ? "ok" : "bad"}
+              strong
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Students&apos; bills · {month}</CardTitle>
+              <CardDescription>What the tokens asked for and what came in.</CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <SubTitle>Rent</SubTitle>
+            <Row label={`Expected (${d.rent.tokens} tokens)`} value={tk(d.rent.expectedPaisa)} />
+            {d.rent.changedPaisa !== 0 && <Row label="Changed (left / adjusted)" value={signed(d.rent.changedPaisa)} />}
+            <Row label="Received" value={tk(d.rent.receivedPaisa)} />
+            <Row label="Not received yet" value={tk(notReceived)} tone={notReceived > 0 ? "bad" : undefined} />
+
+            <SubTitle>Meals</SubTitle>
+            <Row
+              label={`Expected: ${d.meal.expected.meals} meals`}
+              hint={`${d.meal.students} students, if nobody turns a meal off`}
+              value={tk(d.meal.expected.costPaisa)}
+            />
+            <Row
+              label={`Eaten${d.isCurrent ? " so far" : ""}: ${d.meal.eaten.meals} meals`}
+              hint={`= ${formatMealUnits(d.meal.eaten.halfUnits)} full meals (breakfast is half)`}
+              value={tk(d.meal.eaten.costPaisa)}
+            />
+            <Row label="Paid by students for this month" value={tk(d.meal.receivedPaisa)} />
+
+            <SubTitle>Service charge</SubTitle>
+            <Row label="Charged" value={tk(d.service.chargedPaisa)} />
+            <Row label="Received" value={tk(d.service.receivedPaisa)} />
+
+            <SubTitle>Students, right now</SubTitle>
+            <Row label="Still to pay" value={tk(dueNow)} tone={dueNow > 0 ? "bad" : undefined} />
+            {creditNow !== 0 && <Row label="Paid ahead / to give back" value={tk(creditNow)} />}
+            <Row
+              label="Advance held"
+              hint="students' money, given back when they leave"
+              value={tk(d.rent.advanceHeldPaisa)}
+            />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle>Spent on · {month}</CardTitle>
+              <CardDescription>Expenses by category.</CardDescription>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/admin/expenses?month=${period}`}>Expenses</Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {acc.expenses.length === 0 ? (
+              <p className="text-muted-foreground text-[13px]">No expenses this month.</p>
+            ) : (
+              <>
+                {acc.expenses.map((e) => (
+                  <Row key={e.name} label={e.name} value={tk(e.amountPaisa)} />
+                ))}
+                <Divider />
+                <Row label="Total" value={tk(d.totals.expensePaisa)} strong />
+              </>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
       <Card>
@@ -314,7 +388,7 @@ async function Overview({
           <div>
             <CardTitle>Where the money is kept</CardTitle>
             <CardDescription>
-              The same money as the three accounts, counted by cash box, mobile banking and bank. Click one to see its
+              The same money as the hostel account, counted by cash box, mobile banking and bank. Click one to see its
               cash book (transfers included).
             </CardDescription>
           </div>
@@ -405,165 +479,12 @@ async function Overview({
           </Table>
           <Note variant={match ? "ok" : "bad"} className="mt-3">
             {match
-              ? `✓ The three accounts together (${tk(d.totals.accountsPaisa)}) are equal to the money kept in cash, bKash and bank${extras ? ` plus ${extras}` : ""}.`
-              : `The three accounts together are ${tk(d.totals.accountsPaisa)} but cash + bKash + bank${extras ? ` + ${extras}` : ""} is ${tk(d.totals.inHandPaisa + outside)}. Tell the developer.`}
+              ? `✓ The hostel account (${tk(d.totals.accountsPaisa)}) is equal to the money kept in cash, bKash and bank${extras ? ` plus ${extras}` : ""}.`
+              : `The hostel account is ${tk(d.totals.accountsPaisa)} but cash + bKash + bank${extras ? ` + ${extras}` : ""} is ${tk(d.totals.inHandPaisa + outside)}. Tell the developer.`}
           </Note>
         </CardContent>
       </Card>
     </div>
-  );
-}
-
-function AccountCard({
-  a,
-  d,
-  when,
-  cashbookHref,
-}: {
-  a: FinanceOverview["accounts"][number];
-  d: FinanceOverview;
-  when: string;
-  cashbookHref: string;
-}) {
-  const notReceived = d.rent.expectedPaisa + d.rent.changedPaisa - d.rent.receivedPaisa;
-  return (
-    <Card>
-      <CardHeader>
-        <div>
-          <CardTitle className="flex items-center gap-2">
-            <FundDot fund={a.fund} />
-            {FUND_LABEL[a.fund]}
-          </CardTitle>
-          <CardDescription>Balance {when}</CardDescription>
-        </div>
-        <Button asChild variant="outline" size="sm">
-          <Link href={cashbookHref}>Cash book</Link>
-        </Button>
-      </CardHeader>
-      <CardContent>
-        <p className={cn("text-[27px] leading-tight font-bold tabular-nums", a.closingPaisa < 0 && "text-bad")}>
-          {tk(a.closingPaisa)}
-        </p>
-
-        <SubTitle>Money in and out this month</SubTitle>
-        <Row label="At the start of the month" value={tk(a.openingPaisa)} />
-        <Row label="Students paid" value={signed(a.studentInPaisa)} />
-        {(Object.entries(a.movedWith ?? {}) as [Fund, number][])
-          .filter(([, amount]) => amount !== 0)
-          .map(([other, amount]) => (
-            <Row
-              key={other}
-              label={amount > 0 ? `From ${FUND_LABEL[other]}` : `To ${FUND_LABEL[other]}`}
-              hint={
-                amount > 0
-                  ? `a student's extra money kept there paid their ${FUND_SHORT[a.fund].toLowerCase()} due`
-                  : `a student's extra money kept here paid their ${FUND_SHORT[other].toLowerCase()} due`
-              }
-              value={signed(amount)}
-            />
-          ))}
-        {(() => {
-          const named = Object.values(a.movedWith ?? {}).reduce((s, v) => s + (v ?? 0), 0);
-          const rest = a.movedPaisa - named;
-          return rest !== 0 ? (
-            <Row
-              label="Student credit moved"
-              hint={rest > 0 ? "from another account" : "to another account"}
-              value={signed(rest)}
-            />
-          ) : null;
-        })()}
-        {a.refundedPaisa !== 0 && <Row label="Given back to students" value={signed(-a.refundedPaisa)} />}
-        {a.ownerInPaisa !== 0 && <Row label="Owner put in" value={signed(a.ownerInPaisa)} />}
-        <Row label="Expenses" value={signed(-a.expensePaisa)} />
-        {a.ownerOutPaisa !== 0 && <Row label="Owner took out" value={signed(-a.ownerOutPaisa)} />}
-        <Divider />
-        <Row label={`Balance ${when}`} value={tk(a.closingPaisa)} strong />
-
-        <SubTitle>Profit this month</SubTitle>
-        <Row
-          label="Earned"
-          hint={
-            a.fund === "meal"
-              ? "meals eaten × rate"
-              : a.fund === "rent"
-                ? "rent charged (advance is not income)"
-                : "service & other charges"
-          }
-          value={tk(a.incomePaisa)}
-        />
-        <Row label="Spent" value={tk(a.expensePaisa)} />
-        <Divider />
-        <Row
-          label={a.profitPaisa >= 0 ? "Profit" : "Loss"}
-          value={tk(Math.abs(a.profitPaisa))}
-          tone={a.profitPaisa >= 0 ? "ok" : "bad"}
-          strong
-        />
-
-        {a.fund === "rent" && (
-          <>
-            <SubTitle>Rent of this month</SubTitle>
-            <Row label={`Expected (${d.rent.tokens} tokens)`} value={tk(d.rent.expectedPaisa)} />
-            {d.rent.changedPaisa !== 0 && <Row label="Changed (left / adjusted)" value={signed(d.rent.changedPaisa)} />}
-            <Row label="Received" value={tk(d.rent.receivedPaisa)} />
-            <Row label="Not received yet" value={tk(notReceived)} tone={notReceived > 0 ? "bad" : undefined} />
-            <Divider />
-            <Row
-              label="Advance held"
-              hint="students' money, given back when they leave"
-              value={tk(d.rent.advanceHeldPaisa)}
-            />
-          </>
-        )}
-        {a.fund === "meal" && (
-          <>
-            <SubTitle>Meals of this month</SubTitle>
-            <Row
-              label={`Expected: ${d.meal.expected.meals} meals`}
-              hint={`${d.meal.students} students, if nobody turns a meal off`}
-              value={tk(d.meal.expected.costPaisa)}
-            />
-            <Row
-              label={`Eaten${d.isCurrent ? " so far" : ""}: ${d.meal.eaten.meals} meals`}
-              hint={`= ${formatMealUnits(d.meal.eaten.halfUnits)} full meals (breakfast is half)`}
-              value={tk(d.meal.eaten.costPaisa)}
-            />
-            <Row label="Paid by students for this month" value={tk(d.meal.receivedPaisa)} />
-            <Divider />
-            <Row
-              label="Cost of one full meal"
-              hint="meal expenses ÷ full meals eaten"
-              value={d.meal.costPerMealPaisa === null ? "—" : tk(d.meal.costPerMealPaisa)}
-            />
-          </>
-        )}
-        {a.fund === "service" && (
-          <>
-            <SubTitle>Charges of this month</SubTitle>
-            <Row label="Charged" value={tk(d.service.chargedPaisa)} />
-            <Row label="Received" value={tk(d.service.receivedPaisa)} />
-          </>
-        )}
-
-        <SubTitle>Students, right now</SubTitle>
-        <Row
-          label="Still to pay into this account"
-          value={tk(a.dueNowPaisa)}
-          tone={a.dueNowPaisa > 0 ? "bad" : undefined}
-        />
-        {a.creditNowPaisa !== 0 && <Row label="Paid ahead / to give back" value={tk(a.creditNowPaisa)} />}
-
-        {a.expenses.length > 0 && (
-          <>
-            <SubTitle>Spent on</SubTitle>
-            {a.expenses.map((e) => (
-              <Row key={e.name} label={e.name} value={tk(e.amountPaisa)} />
-            ))}
-          </>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -598,7 +519,7 @@ export async function ExpensesPage({
     <>
       <PageHeader
         title="Expenses & transfers"
-        description="Type every expense and every transfer between cash, bKash and bank. Each expense belongs to one of the three accounts."
+        description="Type every expense and every transfer between cash, bKash and bank."
       >
         <Button asChild variant="outline" size="sm">
           <Link href={href(addMonths(period, -1))}>← {formatPeriod(addMonths(period, -1))}</Link>
@@ -652,7 +573,7 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
         <CardHeader>
           <div>
             <CardTitle>New entry</CardTitle>
-            <CardDescription>Every expense is taken out of one of the three accounts.</CardDescription>
+            <CardDescription>Every expense is paid from the hostel account.</CardDescription>
           </div>
         </CardHeader>
         <CardContent>
@@ -688,7 +609,6 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                 <TableRow>
                   <TableHead>Date</TableHead>
                   <TableHead>What</TableHead>
-                  <TableHead>Account</TableHead>
                   <TableHead>Paid from</TableHead>
                   <TableHead className="text-right">Amount</TableHead>
                   <TableHead />
@@ -724,16 +644,6 @@ async function Expenses({ actor, period }: { actor: SessionUser; period: Period 
                           .join(" · ")}
                         {e.voidedAt && ` · cancelled: ${e.voidReason}`}
                       </span>
-                    </TableCell>
-                    <TableCell>
-                      {e.fund ? (
-                        <span className="inline-flex items-center gap-1.5">
-                          <FundDot fund={e.fund} />
-                          {FUND_SHORT[e.fund]}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
                     </TableCell>
                     <TableCell className="whitespace-normal">
                       {e.kind === "transfer_out" ? (
@@ -800,7 +710,7 @@ async function Cashbook({
   actor: SessionUser;
   period: Period;
   filter: CashbookFilter;
-  href: (p: { fund?: Fund | "all"; wallet?: string; type?: CashbookType | "all" }) => string;
+  href: (p: { wallet?: string; type?: CashbookType | "all" }) => string;
 }) {
   const book = await getCashbookDetail(actor, period, filter);
   const showBalance = !filter.type;
@@ -813,7 +723,7 @@ async function Cashbook({
   const moneyOut = -book.rows.filter((r) => r.amountPaisa < 0).reduce((s, r) => s + r.amountPaisa, 0);
   const walletName = book.wallets.find((w) => w.id === filter.wallet)?.name;
   const what = [
-    filter.fund ? FUND_LABEL[filter.fund] : "All accounts",
+    HOSTEL_ACCOUNT_LABEL,
     walletName ? `kept in ${walletName}` : null,
     filter.type ? TYPE_LABEL[filter.type].toLowerCase() : null,
   ]
@@ -848,10 +758,6 @@ async function Cashbook({
           </CardDescription>
         </div>
         <div className="flex flex-col gap-2">
-          {group("Account", [
-            { key: "all", label: "All", href: href({ fund: "all" }), active: !filter.fund },
-            ...FUNDS.map((f) => ({ key: f, label: FUND_SHORT[f], href: href({ fund: f }), active: filter.fund === f })),
-          ])}
           {book.wallets.length > 0 &&
             group("Kept in", [
               { key: "all", label: "All", href: href({ wallet: "all" }), active: !filter.wallet },
@@ -864,9 +770,8 @@ async function Cashbook({
             ])}
           {group("Type", [
             { key: "all", label: "All", href: href({ type: "all" }), active: !filter.type },
-            ...CASHBOOK_TYPES.filter((t) =>
-              t === "credit" ? !!filter.fund : t === "stakeholder" ? !filter.fund : true,
-            ).map((t) => ({
+            // Student credit moved between Rent / Meal / Service is not money in or out of the hostel account.
+            ...CASHBOOK_TYPES.filter((t) => t !== "credit").map((t) => ({
               key: t,
               label: TYPE_LABEL[t],
               href: href({ type: t }),
@@ -882,7 +787,6 @@ async function Cashbook({
               <TableHead>Date</TableHead>
               <TableHead>What</TableHead>
               <TableHead>No.</TableHead>
-              <TableHead>Account</TableHead>
               <TableHead>Kept in</TableHead>
               <TableHead className="text-right">In</TableHead>
               <TableHead className="text-right">Out</TableHead>
@@ -892,7 +796,7 @@ async function Cashbook({
           <TableBody>
             {showBalance && (
               <TableRow pin="top" className="bg-surface-2 font-semibold">
-                <TableCell colSpan={7}>Balance at the start of the month</TableCell>
+                <TableCell colSpan={6}>Balance at the start of the month</TableCell>
                 <TableCell className="text-right tabular-nums">{tk(book.openingPaisa)}</TableCell>
               </TableRow>
             )}
@@ -912,9 +816,6 @@ async function Cashbook({
                     r.ref
                   )}
                 </TableCell>
-                <TableCell className="text-[12.5px] whitespace-normal">
-                  {r.accountText ?? <span className="text-muted-foreground">—</span>}
-                </TableCell>
                 <TableCell className="text-[12.5px] whitespace-nowrap">
                   {r.keptIn ?? <span className="text-muted-foreground">—</span>}
                 </TableCell>
@@ -929,13 +830,13 @@ async function Cashbook({
             ))}
             {book.rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={showBalance ? 8 : 7} className="text-muted-foreground py-5 text-center">
+                <TableCell colSpan={showBalance ? 7 : 6} className="text-muted-foreground py-5 text-center">
                   Nothing this month.
                 </TableCell>
               </TableRow>
             )}
             <TableRow pin="bottom" className="bg-surface-2 font-bold">
-              <TableCell colSpan={5}>
+              <TableCell colSpan={4}>
                 {showBalance ? `Total · balance on ${formatDate(book.asOf)}` : `Total · ${book.rows.length} lines`}
               </TableCell>
               <TableCell className="text-right tabular-nums">{tk(moneyIn)}</TableCell>
@@ -944,13 +845,10 @@ async function Cashbook({
             </TableRow>
           </TableBody>
         </Table>
-        {!filter.fund && (
-          <p className="text-muted-foreground mt-3 text-[12px]">
-            All accounts: student credit moved between Rent, Meal and Service is not shown (no money moved); choose an
-            account to see it. Transfers between cash, bKash and bank show on both sides; what did not arrive goes to
-            Waste. Money a stakeholder takes or puts back changes the cash, not the three accounts.
-          </p>
-        )}
+        <p className="text-muted-foreground mt-3 text-[12px]">
+          Transfers between cash, bKash and bank show on both sides; what did not arrive goes to Waste. Money a
+          stakeholder takes or puts back changes the cash, not the hostel account.
+        </p>
       </CardContent>
     </Card>
   );

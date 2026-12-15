@@ -53,7 +53,7 @@ export async function StakeholdersPage({
     <>
       <PageHeader
         title="Stakeholders"
-        description="Each month's actual net income (money in − money out of the three accounts) is shared by the stakeholders' percentages. Money they take out or put back is set against their share."
+        description="Each month's actual net income (money in − money out of the hostel) is shared by the stakeholders' percentages. Money they take out or put back is set against their share."
       >
         <Button asChild variant="outline" size="sm">
           <Link href="/admin/settings#stakeholders">
@@ -81,7 +81,7 @@ export async function StakeholdersPage({
               label={`Net income since ${since}`}
               value={signed(r.totals.netPaisa)}
               tone={r.totals.netPaisa >= 0 ? "default" : "red"}
-              note={`${r.months.length} month${r.months.length === 1 ? "" : "s"} · actual, all accounts`}
+              note={`${r.months.length} month${r.months.length === 1 ? "" : "s"} · actual net income`}
             />
             <KpiTile
               icon={ArrowDownToLine}
@@ -430,8 +430,8 @@ function MonthByMonth({ r }: { r: StakeholderReport }) {
         <div>
           <CardTitle>Month by month</CardTitle>
           <CardDescription>
-            Actual net income of all accounts each month and everyone&apos;s part of it. Point at a bar to see the
-            amount; * = this month, still running. Click a month to open its income statement.
+            Actual net income of the hostel each month and everyone&apos;s part of it. Point at a bar to see the amount;
+            * = this month, still running. Click a month to open its income statement.
           </CardDescription>
         </div>
       </CardHeader>

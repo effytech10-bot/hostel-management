@@ -175,14 +175,7 @@ describe("audit sentences", () => {
     );
     expect(sentenceText(expense.sentence)).toBe("৳3,500 খরচ লেখা হয়েছে: Friday bazar");
     expect(expense.category).toBe("money");
-    expect(expense.facts.map((f) => f.value)).toEqual([
-      "V-000004",
-      "মিল",
-      "Bazar",
-      "Cash in hand",
-      "207",
-      "12 নভেম্বর 2026",
-    ]);
+    expect(expense.facts.map((f) => f.value)).toEqual(["V-000004", "Bazar", "Cash in hand", "207", "12 নভেম্বর 2026"]);
 
     const owner = describeAudit(
       row("finance.owner_withdraw", "finance_entry", null, null, {

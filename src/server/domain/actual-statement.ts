@@ -1,6 +1,5 @@
 import { METHOD_LABEL } from "@/lib/validation/payments";
 import type { CashStatement } from "@/server/services/finance";
-import { FUND_LABEL } from "./finance";
 import { formatPercent } from "./stakeholders";
 
 export type ActualRow = { key: string; label: string; note?: string; paisa: number };
@@ -9,7 +8,7 @@ export type StakeholderShare = { id: string; name: string; shareBp: number; pais
 const sum = (rows: ActualRow[]) => rows.reduce((t, r) => t + r.paisa, 0);
 
 /**
- * The actual (cash) income statement of all accounts together: money in, money out, net income, how the
+ * The actual (cash) income statement of the hostel account (Rent, Meal and Service added up): money in, money out, net income, how the
  * stakeholders share it, and where the money is now. Credit moved between two accounts is not money in or
  * out of the hostel, so it is left out.
  */
@@ -30,11 +29,8 @@ export function actualStatement(cash: CashStatement, shares: StakeholderShare[] 
   const totalIn = sum(moneyIn);
   const totalOut = sum(moneyOut);
 
-  const byAccount: ActualRow[] = cash.accounts.map((a) => ({
-    key: `acc-${a.fund}`,
-    label: FUND_LABEL[a.fund],
-    paisa: a.closingPaisa,
-  }));
+  // The hostel account (the three payment accounts added up) must equal where the money is kept.
+  const accountPaisa = cash.accounts.reduce((t, a) => t + a.closingPaisa, 0);
   const keptIn: ActualRow[] = [
     ...cash.wallets
       .filter((w) => w.closingPaisa !== 0)
@@ -75,8 +71,7 @@ export function actualStatement(cash: CashStatement, shares: StakeholderShare[] 
     net: totalIn - totalOut,
     shareRows,
     totalShared: sum(shareRows),
-    byAccount,
-    totalByAccount: sum(byAccount),
+    accountPaisa,
     keptIn,
     totalKeptIn: sum(keptIn),
   };

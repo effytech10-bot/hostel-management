@@ -13,7 +13,6 @@ import { dhakaDate } from "@/lib/dates";
 import { formatTaka, tryParseTaka } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { METHOD_LABEL } from "@/lib/validation/payments";
-import { FUND_LABEL, FUNDS, type Fund } from "@/server/domain/finance";
 import type { ActionState } from "@/server/errors";
 
 type Kind = "expense" | "transfer";
@@ -55,7 +54,6 @@ export function EntryForm({
   const [firstRequestId] = useState(() => crypto.randomUUID());
   const requestIdRef = useRef<HTMLInputElement>(null);
   const [kind, setKind] = useState<Kind>("expense");
-  const [fund, setFund] = useState<Fund>("meal");
   const formRef = useRef<HTMLFormElement>(null);
   const e = state.fieldErrors;
 
@@ -143,19 +141,6 @@ export function EntryForm({
               required
               errors={e}
             />
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="f-fund" className={labelClass}>
-                Which account
-              </Label>
-              <Select id="f-fund" name="fund" value={fund} onChange={(ev) => setFund(ev.target.value as Fund)}>
-                {FUNDS.map((f) => (
-                  <option key={f} value={f}>
-                    {FUND_LABEL[f]}
-                  </option>
-                ))}
-              </Select>
-              <FieldError errors={e?.fund} />
-            </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="f-accountId" className={labelClass}>
                 Paid from

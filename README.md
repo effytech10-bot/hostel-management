@@ -107,7 +107,8 @@ A token is the student's bill for one month **and** the place where their paymen
 
 ## Finance (admin → Finance)
 
-The hostel keeps its money in **three accounts**: **Rent & advance**, **Meal**, **Service**.
+Finance shows **one hostel account**. A payment is still shared between Rent & advance, Meal and Service (that is
+how each due gets paid), but the money all belongs to the same account.
 
 - **Money in is never typed twice.** A student payment has a total and a part for each account
   (Take payment: Total, Rent acc, Meal acc, Service acc). Typing the total fills the accounts in the order chosen
@@ -116,17 +117,17 @@ The hostel keeps its money in **three accounts**: **Rent & advance**, **Meal**, 
   difference to the accounts after it in the order (up to their dues), then to Meal. Which account got the money follows from the ledger head it was credited to
   (`src/server/domain/finance.ts`: rent/advance/credit → Rent, meal → Meal, service charge/other → Service).
 - **Money out** is typed by the admin (menu → Expenses): title, category (pick or type a new
-  one), amount, which account, paid from (cash / bKash / bank), building (optional), note. "Owner took money" and
+  one), amount, paid from (cash / bKash / bank), building (optional), note. "Owner took money" and
   "Owner put money in" change the balance but not the profit. A wrong entry is cancelled (an opposite row is
   added, table `finance_entries`), never deleted.
-- **Profit** of an account = earned − spent. Rent: rent charged. Meal: meals actually eaten × rates (not the
-  deposit); the card also shows expected meals vs eaten. Service: service and other charges. Advance is the
-  student's money and is never income.
-- **Screens:** Overview (earned / spent / profit / money in hand, one money-flow picture per account (start + in = out + end), one card per account,
-  cash-bKash-bank balances), Cash book per account, Income statement, Balance sheet (classic accounting layout). Two checks are shown on screen:
-  the three accounts together = cash + bKash + bank, and "has − owes" = profit + owner's money.
+- **Profit** = earned − spent. Earned = rent charged + meals actually eaten × rates (not the deposit) + service and
+  other charges. Advance is the student's money and is never income (the Overview shows "Advance held").
+- **Screens:** Overview (earned / spent / profit / money in hand, a money-flow picture of the hostel account
+  (start + in = out + end), the hostel account, students' bills, spending by category, cash-bKash-bank balances),
+  Cash book, Income statement, Balance sheet (classic accounting layout). Two checks are shown on screen:
+  the hostel account = cash + bKash + bank, and "has − owes" = profit + owner's money.
 - **Income statement** (Finance → Income statement): a classic accounting statement like a printed or Excel one.
-  Only money that really moved, all three accounts together, for the month or since the start: MONEY IN
+  Only money that really moved, for the month or since the start: MONEY IN
   (students' payments by head, owner money) → MONEY OUT (expenses, refunds) → Net income or Net loss (negatives
   in brackets), how the stakeholders share it, and where the money is now.
   "Download Excel" (`/api/finance/income-statement?month=YYYY-MM`) gives the same statement for the month and

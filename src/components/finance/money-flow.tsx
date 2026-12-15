@@ -31,6 +31,7 @@ export function MoneyFlow({
   note = true,
   minHeight = 240,
   label = "Money flow: where money came from, which account it went to, and where it was spent",
+  color,
 }: {
   flow: Flow;
   /** Colour key of the accounts (not needed when the picture shows one account). */
@@ -39,6 +40,8 @@ export function MoneyFlow({
   note?: boolean;
   minHeight?: number;
   label?: string;
+  /** One colour for every band (one account); default = each account's own colour. */
+  color?: string;
 }) {
   const columns = [flow.left, flow.middle, flow.right];
   const total = (nodes: FlowNode[]) => nodes.reduce((s, n) => s + n.amountPaisa, 0);
@@ -135,7 +138,7 @@ export function MoneyFlow({
             <path
               key={`${r.l.from}>${r.l.to}`}
               d={r.d}
-              fill={FUND_COLOR[r.l.fund]}
+              fill={color ?? FUND_COLOR[r.l.fund]}
               className="opacity-25 transition-opacity hover:opacity-55"
             >
               <title>{`${r.s.label} → ${r.t.label}: ${formatTaka(r.l.amountPaisa)}`}</title>
@@ -156,10 +159,10 @@ export function MoneyFlow({
 
           {middle.map((n) => (
             <g key={n.id}>
-              <rect x={X.middle} y={n.y} width={NODE_W} height={n.h} rx="3" fill={FUND_COLOR[fundOf(n.id)]} />
+              <rect x={X.middle} y={n.y} width={NODE_W} height={n.h} rx="3" fill={color ?? FUND_COLOR[fundOf(n.id)]} />
               <g stroke="#fff" strokeWidth="4" strokeLinejoin="round" paintOrder="stroke">
                 <text x={X.middle + NODE_W + 8} y={n.y + n.h / 2 - 3} fontSize="13" fontWeight="700" fill={INK}>
-                  {FUND_LABEL[fundOf(n.id)]}
+                  {n.label}
                 </text>
                 <text x={X.middle + NODE_W + 8} y={n.y + n.h / 2 + 13} fontSize="12.5" fill={MUTED}>
                   {formatTaka(n.amountPaisa)}

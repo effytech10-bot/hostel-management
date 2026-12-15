@@ -42,6 +42,7 @@ import {
   fundOfHead,
   FUND_LABEL,
   FUND_SHORT,
+  EXPENSE_FUND,
   FUNDS,
   nettingOtherFund,
   sumFunds,
@@ -171,7 +172,8 @@ export async function createFinanceEntry(actor: SessionUser, input: FinanceEntry
       .values({
         orgId: actor.orgId,
         kind: input.kind,
-        fund: input.fund,
+        // One hostel account: the expense is stored on a fixed account, nobody chooses it (see EXPENSE_FUND).
+        fund: EXPENSE_FUND,
         accountId: account.id,
         buildingId: input.buildingId,
         categoryId: category?.id ?? null,
@@ -196,7 +198,6 @@ export async function createFinanceEntry(actor: SessionUser, input: FinanceEntry
         title,
         category: category?.name ?? null,
         amountPaisa: input.amount,
-        fund: input.fund,
         account: account.name,
         buildingId: input.buildingId,
         entryDate: input.entryDate,

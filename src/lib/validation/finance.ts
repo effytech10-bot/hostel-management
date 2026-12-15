@@ -3,13 +3,11 @@ import { dateField, optionalText, requiredTaka } from "./fields";
 
 /** Owner money ("owner_withdraw" / "owner_deposit") is no longer typed: stakeholders took its place. Old rows stay. */
 export const FINANCE_KINDS = ["expense"] as const;
-export const FUND_KEYS = ["rent", "meal", "service"] as const;
 
 export const financeEntrySchema = z
   .object({
     requestId: z.uuid(),
     kind: z.enum(FINANCE_KINDS),
-    fund: z.enum(FUND_KEYS, { message: "Choose the account" }),
     title: optionalText(120),
     category: optionalText(60),
     amount: requiredTaka("amount").refine((p) => p > 0, "Amount must be more than 0"),

@@ -1,6 +1,11 @@
 /**
  * The three accounts of the hostel. Pure functions: no database, easy to test. All amounts are integer paisa.
  *
+ * Since 15 Dec 2026 (owner's request) the accounts only matter INSIDE a payment: the payment form still splits
+ * the money into Rent / Meal / Service and fills the dues in the hostel's order. Everywhere else (Finance,
+ * expenses, statements) the hostel has ONE account: the three are always added together, and new expenses are
+ * stored on `EXPENSE_FUND` without asking.
+ *
  *   rent    = Rent & advance account   (ledger heads: rent, advance, credit = money paid beyond all dues)
  *   meal    = Meal account             (ledger heads: meal, baburchi)
  *   service = Service account          (ledger heads: service_charge, other)
@@ -50,6 +55,12 @@ const FUND_HEADS: Record<Fund, readonly LedgerHead[]> = {
 };
 /** Where money beyond an account's dues is kept until the next token uses it. */
 const EXTRA_HEAD: Record<Fund, LedgerHead> = { rent: "credit", meal: "meal", service: "service_charge" };
+
+/** New expenses are stored on this account (not shown anywhere: Finance shows one hostel account). */
+export const EXPENSE_FUND: Fund = "rent";
+/** The one account Finance shows. */
+export const HOSTEL_ACCOUNT_LABEL = "Hostel account";
+export const HOSTEL_ACCOUNT_COLOR = "#b08d57";
 
 export const zeroFunds = (): FundAmounts => ({ rent: 0, meal: 0, service: 0 });
 export const sumFunds = (a: FundAmounts): Paisa => a.rent + a.meal + a.service;
@@ -337,7 +348,7 @@ export function buildFlow(movements: readonly FundMovement[], maxCategories = 6)
  */
 export function buildAccountFlow(
   m: FundMovement & { openingPaisa: Paisa; closingPaisa: Paisa },
-  opts: { endLabel?: string; maxCategories?: number } = {},
+  opts: { endLabel?: string; maxCategories?: number; label?: string } = {},
 ): Flow {
   const base = buildFlow([m], opts.maxCategories ?? 5);
   const f = `fund:${m.fund}`;
@@ -369,7 +380,7 @@ export function buildAccountFlow(
       ...(used("end_short") ? [node("end_short", "Short (balance below zero)", "from")] : []),
       ...(used("diff_in") ? [node("diff_in", "Not matched", "from")] : []),
     ],
-    middle: used(f) ? [node(f, FUND_LABEL[m.fund], "to")] : [],
+    middle: used(f) ? [node(f, opts.label ?? FUND_LABEL[m.fund], "to")] : [],
     right: [
       ...base.right.filter((n) => n.id !== "kept" && used(n.id)).map((n) => keep(n, "to")),
       ...(used("start_short") ? [node("start_short", "Covered the earlier shortfall", "to")] : []),
@@ -377,6 +388,42 @@ export function buildAccountFlow(
       ...(used("diff_out") ? [node("diff_out", "Not matched", "to")] : []),
     ],
     links,
+  };
+}
+
+/**
+ * The three accounts added up into the one hostel account. Student credit moved between two of them cancels
+ * out (no money moved), and expenses with the same name are added together.
+ */
+export function combineAccounts(
+  accounts: readonly (FundMovement & { openingPaisa: Paisa; closingPaisa: Paisa })[],
+): FundMovement & { openingPaisa: Paisa; closingPaisa: Paisa } {
+  const sum = (
+    k:
+      | "studentInPaisa"
+      | "movedPaisa"
+      | "refundedPaisa"
+      | "ownerInPaisa"
+      | "ownerOutPaisa"
+      | "openingPaisa"
+      | "closingPaisa",
+  ) => accounts.reduce((t, a) => t + a[k], 0);
+  const expenses: { name: string; amountPaisa: Paisa }[] = [];
+  for (const e of accounts.flatMap((a) => a.expenses)) {
+    const same = expenses.find((x) => x.name === e.name);
+    if (same) same.amountPaisa += e.amountPaisa;
+    else expenses.push({ ...e });
+  }
+  return {
+    fund: EXPENSE_FUND,
+    studentInPaisa: sum("studentInPaisa"),
+    movedPaisa: sum("movedPaisa"),
+    refundedPaisa: sum("refundedPaisa"),
+    ownerInPaisa: sum("ownerInPaisa"),
+    ownerOutPaisa: sum("ownerOutPaisa"),
+    expenses: expenses.sort((a, b) => b.amountPaisa - a.amountPaisa),
+    openingPaisa: sum("openingPaisa"),
+    closingPaisa: sum("closingPaisa"),
   };
 }
 
